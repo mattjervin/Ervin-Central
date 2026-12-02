@@ -46,7 +46,8 @@ function run(argv) {
   for (const w of wanted) {
     if (w.end < today) { skipped.push(`${w.start} ${w.title} (past)`); continue; }
     const start = parse(w.start);
-    const end = parse(w.end); end.setDate(end.getDate() + 1);
+    // Calendar.app stores an all-day end as 23:59:59 of the end date's day, so "midnight after" would add a day.
+    const end = parse(w.end); end.setHours(23, 59, 59);
     if (existing.has(`${w.title}|${w.start}`)) { skipped.push(`${w.start} ${w.title} (already there)`); continue; }
     const ev = Cal.Event({ summary: w.title, startDate: start, endDate: end, alldayEvent: true, description: `${w.note}\n${MARK}` });
     kids.events.push(ev);
