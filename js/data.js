@@ -355,6 +355,18 @@ export function countdowns(now = new Date(), total = 6) {
 
 // ---- Where the girls sleep ------------------------------------------------------------------------
 
+/** The weeknight map in force on `date`: the latest `rotations` entry whose `from` (a Monday) has
+ *  passed, else `weekdays`. A rotation's `weeks` is a list of weeknight maps taken in turn, one per
+ *  week counted from `from`. */
+function weekdaysOn(sl, date) {
+  const key = ymd(date);
+  const r = (sl.rotations || []).filter((x) => x.from <= key).sort((a, b) => (a.from < b.from ? 1 : -1))[0];
+  if (!r) return sl.weekdays;
+  const monday = addDays(date, -((date.getDay() + 6) % 7));
+  const weeks = Math.round((monday - parseYmd(r.from)) / (7 * 864e5));
+  return r.weeks[weeks % r.weeks.length];
+}
+
 /** { key, label, icon, color, why } for the night of `date`. Overrides beat the weekly pattern. */
 export function sleepOn(date) {
   const sl = cfg.calendar.sleep;
@@ -364,7 +376,8 @@ export function sleepOn(date) {
   const o = (sl.overrides || []).find((x) => key >= x.from && key <= (x.to || x.from));
   if (o) return place(o.who, o.note || 'Schedule change');
   const dow = date.getDay();
-  if (sl.weekdays[dow]) return place(sl.weekdays[dow], 'Weeknight');
+  const wk = weekdaysOn(sl, date);
+  if (wk[dow]) return place(wk[dow], 'Weeknight');
   if (sl.weekendDays.includes(dow)) {
     // Which Friday does this weekend hang off? Sat → yesterday, Sun → two days back.
     const fri = addDays(date, -((dow + 2) % 7));
