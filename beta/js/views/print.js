@@ -2,12 +2,11 @@
 // at the printer. #/print/draw is the AI drawing tool (type an idea → preview → Print or Try again) and
 // #/print/<sheet> is one ready-made sheet (sheets.js) with its choices, live preview and Print.
 //
-// What she typed and picked lives in this module, not the page, so a repaint (another phone synced, a
+// Nobody's name is asked for or kept: a page is just a page. What was typed and picked lives in this module, not the page, so a repaint (another phone synced, a
 // new minute) never loses it. printing.js does the talking to the drawing helper and the printer.
 
-import { kids, myKid, kid as kidById } from '../data.js';
 import { isPreview } from '../cloud.js';
-import { card, hero, header, toast, avatar } from '../ui.js';
+import { card, hero, header, toast } from '../ui.js';
 import { SHEETS, sheetById, drawSheet } from '../sheets.js';
 import { svgUrl, sheetPng, drawingPng, drawingDots, askForDrawing, getDrawing, sendToPrinter, printQueue, printHere, explain } from '../printing.js';
 import { esc } from '../util.js';
@@ -17,7 +16,6 @@ export const title = 'Printing';
 const IDEAS = ['A unicorn on a skateboard', 'A dinosaur birthday party', 'A cat baking cupcakes', 'A mermaid castle', 'A dragon reading a book', 'A puppy astronaut', 'A treehouse in the clouds', 'A penguin playing soccer'];
 const WAITING = ['Sharpening the pencils…', 'Thinking about your idea…', 'Drawing the outlines…', 'Adding the fun parts…', 'Almost there…'];
 const GROUPS = ['Draw & color', 'Games', 'Make & write'];
-const KID_KEY = 'ervin-central:print-kid';
 
 const newSeed = () => Math.floor(Math.random() * 1e9);
 const draw = { idea: '', style: 'page', detail: 'simple', status: 'idle', id: null, asked: '', src: null, shown: null, note: '', since: 0 };
@@ -27,16 +25,9 @@ let timer = null;     // polls while a drawing is being made
 let queueTimer = null;
 let busy = false;
 
-/** Whose pages these are: the girl whose phone it is, else the one picked here. */
-function who() {
-  let last = null;
-  try { last = localStorage.getItem(KID_KEY); } catch { /* private mode */ }
-  return myKid() || kidById(last) || kids()[0];
-}
-
 const previewNote = () => (isPreview() ? '<p class="pv-note">Preview: drawings are samples and nothing goes to the printer.</p>' : '');
 const back = (href, label) => `<a class="back-link" href="${href}"><span aria-hidden="true">←</span> ${esc(label)}</a>`;
-const pills = (key, choices, current) => `<div class="pills">${choices.map(([v, l]) => `<button class="choice-pill ${current === v ? 'selected' : ''}" data-opt="${key}" data-val="${v}" aria-pressed="${current === v}">${esc(l)}</button>`).join('')}</div>`;
+const pills = (key, choices, current) => `<div class="pills ${choices.length > 8 ? 'many' : ''}">${choices.map(([v, l]) => `<button class="choice-pill ${current === v ? 'selected' : ''}" data-opt="${key}" data-val="${v}" aria-pressed="${current === v}">${esc(l)}</button>`).join('')}</div>`;
 const paper = (src, alt) => `<div class="paper"><img src="${esc(src)}" alt="${esc(alt)}"></div>`;
 const printButtons = () => `<button class="btn print-btn wide" data-print>🖨️ Print it</button>
   <button class="btn ghost wide" data-here>Print from this device</button>`;
@@ -50,11 +41,9 @@ export function render([what] = []) {
 // ---- Menu ------------------------------------------------------------------------------------------
 
 function menuView() {
-  const w = who();
   return `
   ${hero('', 'Print', 'station')}
   ${previewNote()}
-  ${myKid() ? '' : `<div class="pills print-who" aria-label="Who is printing?">${kids().map((k) => `<button class="choice-pill ${k.id === w.id ? 'selected' : ''}" data-who="${esc(k.id)}" aria-pressed="${k.id === w.id}" style="--c:${esc(k.color)}">${avatar(k, 'xs')}${esc(k.name)}</button>`).join('')}</div>`}
   <a class="draw-hero anim-card" href="#/print/draw/page">
     <span class="dh-art" aria-hidden="true">🖍️</span>
     <span class="dh-text"><b>Draw anything</b><small>Tell it your idea. It draws a coloring page and prints it.</small></span>
@@ -75,7 +64,7 @@ function queueCard() {
   const off = !queue.online && queue.jobs.some((j) => j.status === 'waiting');
   return card(`${header('At the printer')}
     ${off ? '<p class="muted">The printer is resting. Your pages will print when it wakes up.</p>' : ''}
-    ${queue.jobs.map((j) => { const [i, l] = STATUS[j.status] || STATUS.waiting; return `<div class="hist"><span class="hist-i" aria-hidden="true">${i}</span><span class="hist-main"><span class="hist-t">${esc(j.title)}</span><span class="hist-s">${kidById(j.kid) ? `${esc(kidById(j.kid).name)} · ` : ''}${l}</span></span></div>`; }).join('')}`);
+    ${queue.jobs.map((j) => { const [i, l] = STATUS[j.status] || STATUS.waiting; return `<div class="hist"><span class="hist-i" aria-hidden="true">${i}</span><span class="hist-main"><span class="hist-t">${esc(j.title)}</span><span class="hist-s">${l}</span></span></div>`; }).join('')}`);
 }
 
 // ---- Draw anything -----------------------------------------------------------------------------------
@@ -109,7 +98,7 @@ async function startDrawing(rerender) {
   document.activeElement?.blur();
   rerender();
   try {
-    draw.id = await askForDrawing({ kid: who().id, idea, style: draw.style, detail: draw.detail });
+    draw.id = await askForDrawing({ idea, style: draw.style, detail: draw.detail });
     poll();
   } catch (err) { drawFailed(explain(err)); }
 }
@@ -191,8 +180,7 @@ export function mount(root, rerender, [what, arg] = []) {
     const b = e.target.closest('button');
     if (!b) return;
     const d = b.dataset;
-    if (d.who) { try { localStorage.setItem(KID_KEY, d.who); } catch { /* private mode */ } rerender(); }
-    else if (d.idea) { draw.idea = d.idea; root.querySelector('#idea').value = d.idea; }
+    if (d.idea) { draw.idea = d.idea; root.querySelector('#idea').value = d.idea; }
     else if (d.opt) { if (sheet) stateOf(sheet).opts[d.opt] = d.val; else draw[d.opt] = d.val; rerender(); }
     else if ('fresh' in d) { stateOf(sheet).seed = newSeed(); rerender(); }
     else if ('draw' in d) startDrawing(rerender);
@@ -213,7 +201,7 @@ async function printPage(btn, sheet, here) {
     const png = sheet ? await sheetPng(svgOf(sheet)) : draw.style === 'dots' ? await sheetPng(decodeURIComponent(draw.shown.split(',').slice(1).join(','))) : await drawingPng(draw.src);
     if (here) await printHere(png, name);
     else {
-      await sendToPrinter({ kid: who().id, title: name, png });
+      await sendToPrinter({ title: name, png });
       toast(isPreview() ? '🖨️ Preview: pretending to print' : '🖨️ Sent to the printer!');
     }
   } catch (err) { console.error(err); toast(esc(explain(err)), 'var(--amber)'); }

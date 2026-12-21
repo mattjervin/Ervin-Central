@@ -38,9 +38,9 @@ const text = (x, y, s, size = 28, { anchor = 'middle', weight = 700, extra = '' 
 /** Wrap a page's body as a full SVG document. */
 const page = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${FONT}"><rect width="${W}" height="${H}" fill="#fff"/><g fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>`;
 
-/** "Title ........ Name ______" across the top. Returns [svg, y where the page starts]. */
-function heading(title, { name = true } = {}) {
-  return [`${text(M, 98, title, 40, { anchor: 'start' })}${name ? text(560, 98, 'Name', 22, { anchor: 'end', weight: 400 }) + line(572, 100, W - M, 100, 2) : ''}`, 130];
+/** The title across the top. Returns [svg, y where the page starts]. */
+function heading(title) {
+  return [text(M, 98, title, 40, { anchor: 'start' }), 130];
 }
 
 // ---- Comic -------------------------------------------------------------------------------------
@@ -89,11 +89,11 @@ function bubble(x, y, w, h, kind, rnd) {
 // ---- Games -------------------------------------------------------------------------------------
 
 function ticTacToe({ size = 'six' }) {
-  const [cols, rows] = { one: [1, 1], six: [2, 3], twelve: [3, 4] }[size] || [2, 3];
-  const [head, top] = heading('Tic-Tac-Toe', { name: false });
+  const [cols, rows] = { six: [2, 3], twelve: [3, 4] }[size] || [2, 3];
+  const [head, top] = heading('Tic-Tac-Toe');
   let out = head + text(W - M, 98, 'X wins ____   O wins ____', 22, { anchor: 'end', weight: 400 });
   const cw = (W - 2 * M) / cols, ch = (H - M - top) / rows;
-  const s = Math.min(cw, ch) * (size === 'one' ? 0.96 : 0.8);
+  const s = Math.min(cw, ch) * 0.8;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x = M + c * cw + (cw - s) / 2, y = top + r * ch + (ch - s) / 2, k = s / 3;
     const sw = size === 'twelve' ? 5 : 7;
@@ -104,7 +104,7 @@ function ticTacToe({ size = 'six' }) {
 
 function dotsAndBoxes({ size = 'medium' }) {
   const step = { big: 92, medium: 66, small: 46 }[size] || 66;
-  const [head, top] = heading('Dots & Boxes', { name: false });
+  const [head, top] = heading('Dots & Boxes');
   const cols = Math.floor((W - 2 * M) / step), rows = Math.floor((H - top - 130) / step);
   const x0 = (W - cols * step) / 2, y0 = top + 18;
   let out = head;
@@ -114,63 +114,181 @@ function dotsAndBoxes({ size = 'medium' }) {
   return page(out);
 }
 
-/** Every cell reachable, exactly one way through (depth-first carving). Walls: [right, down] per cell. */
-export function carveMaze(cols, rows, rnd) {
-  const right = Array.from({ length: rows }, () => Array(cols).fill(true));
-  const down = Array.from({ length: rows }, () => Array(cols).fill(true));
-  const seen = Array.from({ length: rows }, () => Array(cols).fill(false));
-  const stack = [[0, 0]];
-  seen[0][0] = true;
+// ---- Mazes -------------------------------------------------------------------------------------
+// Every shape is a list of cells: { next: [[neighbor, wall]], edge: { side: wall } }, where a wall is a
+// piece of SVG. carve() opens walls between cells; what's left gets drawn. A new shape only needs cells.
+
+const LEVEL = { easy: 0, medium: 1, hard: 2, expert: 3 };
+
+/** Depth-first carving: every cell reachable, exactly one way between any two. Returns the open pairs. */
+function carve(cells, start, rnd) {
+  const open = new Set(), seen = new Set([start]), stack = [start];
   while (stack.length) {
-    const [c, r] = stack[stack.length - 1];
-    const next = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dc, dr]) => [c + dc, r + dr])
-      .filter(([x, y]) => x >= 0 && y >= 0 && x < cols && y < rows && !seen[y][x]);
+    const at = stack[stack.length - 1];
+    const next = cells[at].next.filter(([to]) => !seen.has(to));
     if (!next.length) { stack.pop(); continue; }
-    const [x, y] = next[Math.floor(rnd() * next.length)];
-    if (x !== c) right[r][Math.min(x, c)] = false; else down[Math.min(y, r)][c] = false;
-    seen[y][x] = true;
-    stack.push([x, y]);
+    const [to] = next[Math.floor(rnd() * next.length)];
+    open.add(`${Math.min(at, to)}-${Math.max(at, to)}`);
+    seen.add(to);
+    stack.push(to);
   }
-  return { right, down };
+  return open;
 }
 
-function maze({ level = 'medium' }, rnd) {
-  const cols = { easy: 9, medium: 15, hard: 25 }[level] || 15;
-  const [head, top] = heading('Maze');
-  const s = (W - 2 * M) / cols, rows = Math.floor((H - top - 95) / s);
-  const y0 = top + 40, sw = level === 'hard' ? 4 : 6;
-  const { right, down } = carveMaze(cols, rows, rnd);
-  let out = head + text(M + s / 2, y0 - 12, 'START', 20, { anchor: level === 'easy' ? 'middle' : 'start' })
-    + text(W - M - (level === 'easy' ? s / 2 : 0), y0 + rows * s + 28, 'FINISH', 20, { anchor: level === 'easy' ? 'middle' : 'end' });
-  // Outside walls, with gaps for the way in (top left) and out (bottom right).
-  out += line(M + s, y0, W - M, y0, sw) + line(M, y0, M, y0 + rows * s, sw)
-    + line(M, y0 + rows * s, W - M - s, y0 + rows * s, sw) + line(W - M, y0, W - M, y0 + rows * s, sw);
+/** Is this spot inside the shape? u and v run from -1 to 1 across the box. */
+const starPoints = Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 0.52 : 1.08, a = (i * Math.PI) / 5; return [r * Math.sin(a), 0.1 - r * Math.cos(a)]; });
+const INSIDE = {
+  square: () => true,
+  diamond: (u, v) => Math.abs(u) + Math.abs(v) <= 1.03,
+  heart: (u, v) => { const x = 1.15 * u, y = 0.12 - 1.12 * v, k = x * x + y * y - 1; return k * k * k - x * x * y * y * y <= 0; },
+  star: (u, v) => starPoints.reduce((hit, [x1, y1], i) => { const [x2, y2] = starPoints[(i + 9) % 10]; return (y1 > v) !== (y2 > v) && u < ((x2 - x1) * (v - y1)) / (y2 - y1) + x1 ? !hit : hit; }, false),
+};
+
+/** Square cells, kept only where the shape is. */
+function gridMaze(shape, cols, rows, s, x0, y0, sw) {
+  const on = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && INSIDE[shape](((c + 0.5) / cols) * 2 - 1, ((r + 0.5) / rows) * 2 - 1);
+  // Keep the biggest connected piece, so a stray corner of a star can't be cut off from the rest.
+  const id = new Map();
+  let best = [];
+  const seen = new Set();
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const x = M + c * s, y = y0 + r * s;
-    if (c < cols - 1 && right[r][c]) out += line(x + s, y, x + s, y + s, sw);
-    if (r < rows - 1 && down[r][c]) out += line(x, y + s, x + s, y + s, sw);
+    if (!on(c, r) || seen.has(`${c},${r}`)) continue;
+    const piece = [[c, r]];
+    seen.add(`${c},${r}`);
+    for (const [x, y] of piece) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const k = `${x + dx},${y + dy}`;
+      if (on(x + dx, y + dy) && !seen.has(k)) { seen.add(k); piece.push([x + dx, y + dy]); }
+    }
+    if (piece.length > best.length) best = piece;
   }
+  best.sort((a, b) => a[1] - b[1] || a[0] - b[0]).forEach(([c, r], i) => id.set(`${c},${r}`, i));
+  const cells = best.map(([c, r]) => {
+    const x = x0 + c * s, y = y0 + r * s;
+    const cell = { next: [], edge: {} };
+    for (const [side, dx, dy, wall] of [['top', 0, -1, line(x, y, x + s, y, sw)], ['bottom', 0, 1, line(x, y + s, x + s, y + s, sw)], ['left', -1, 0, line(x, y, x, y + s, sw)], ['right', 1, 0, line(x + s, y, x + s, y + s, sw)]]) {
+      const to = id.get(`${c + dx},${r + dy}`);
+      if (to === undefined) cell.edge[side] = wall; else cell.next.push([to, wall]);
+    }
+    return cell;
+  });
+  const mid = ([c, r], down) => [x0 + (c + 0.5) * s, y0 + (r + down) * s];
+  const last = best.length - 1;
+  return { cells, start: [0, 'top', ...mid(best[0], 0)], finish: [last, 'bottom', ...mid(best[last], 1)] };
+}
+
+/** Rings around a middle circle; rings split in two as they get longer. The finish is the middle. */
+function circleMaze(rings, cx, cy, R, sw) {
+  const w = R / (rings + 1), count = [1], first = [0];
+  for (let r = 1; r <= rings; r++) {
+    const prev = count[r - 1], ratio = Math.max(1, Math.round((2 * Math.PI * r * w) / prev / w / (r === 1 ? 1 : 1.35)));
+    count.push(prev * ratio);
+    first.push(first[r - 1] + prev);
+  }
+  const at = (rad, a) => [n(cx + rad * Math.sin(a)), n(cy - rad * Math.cos(a))];
+  const arc = (rad, a, b) => path(`M${at(rad, a).join(' ')}A${n(rad)} ${n(rad)} 0 0 1 ${at(rad, b).join(' ')}`, sw);
+  const cells = Array.from({ length: first[rings] + count[rings] }, () => ({ next: [], edge: {} }));
+  const join = (a, b, wall) => { cells[a].next.push([b, wall]); cells[b].next.push([a, wall]); };
+  for (let r = 1; r <= rings; r++) for (let c = 0; c < count[r]; c++) {
+    const me = first[r] + c, step = (2 * Math.PI) / count[r], a = c * step, b = a + step;
+    join(me, first[r - 1] + Math.floor(c / (count[r] / count[r - 1])), arc(r * w, a, b));
+    join(me, first[r] + ((c + 1) % count[r]), line(...at(r * w, b), ...at((r + 1) * w, b), sw));
+    if (r === rings) cells[me].edge.out = arc(R, a, b);
+  }
+  return { cells, start: [first[rings], 'out', ...at(R, Math.PI / count[rings])], finish: [0, null, cx, cy], middle: w };
+}
+
+/** Honeycomb: six-sided cells in a big six-sided shape. */
+function honeycombMaze(R, cx, cy, sw) {
+  const a = Math.min(740 / (3 * R + 2), 800 / ((2 * R + 1) * Math.sqrt(3)));
+  const spots = [];
+  for (let q = -R; q <= R; q++) for (let r = Math.max(-R, -q - R); r <= Math.min(R, -q + R); r++) spots.push([q, r]);
+  const id = new Map(spots.map(([q, r], i) => [`${q},${r}`, i]));
+  const xy = (q, r) => [cx + a * 1.5 * q, cy + a * Math.sqrt(3) * (r + q / 2)];
+  const DIR = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]; // the neighbor across side k
+  const cells = spots.map(([q, r]) => {
+    const [x, y] = xy(q, r), cell = { next: [], edge: {} };
+    DIR.forEach(([dq, dr], k) => {
+      const p = (j) => [x + a * Math.cos((j * Math.PI) / 3), y + a * Math.sin((j * Math.PI) / 3)];
+      const wall = line(...p(k), ...p(k + 1), sw), to = id.get(`${q + dq},${r + dr}`);
+      if (to === undefined) cell.edge[k] = wall; else cell.next.push([to, wall]);
+    });
+    return cell;
+  });
+  const half = (a * Math.sqrt(3)) / 2, [tx, ty] = xy(0, -R), [bx, by] = xy(0, R);
+  return { cells, start: [id.get(`0,${-R}`), 4, tx, ty - half], finish: [id.get(`0,${R}`), 1, bx, by + half] };
+}
+
+/** The maze itself, before drawing: tests solve these. */
+export function buildMaze(shape, level, rnd) {
+  const L = LEVEL[level] ?? 1, cx = W / 2, cy = 580;
+  let m;
+  if (shape === 'circle') m = circleMaze([5, 9, 13, 18][L], cx, cy, 365, [6, 5, 4, 3][L]);
+  else if (shape === 'honeycomb') m = honeycombMaze([4, 7, 11, 15][L], cx, cy, [6, 5, 4, 3][L]);
+  else if (INSIDE[shape] && shape !== 'square') {
+    const cols = [15, 23, 33, 45][L], s = 740 / cols;
+    m = gridMaze(shape, cols, cols, s, cx - 370, cy - 370, [6, 5, 4, 3][L]);
+  } else {
+    const cols = [9, 15, 25, 36][L], s = (W - 2 * M) / cols;
+    m = gridMaze('square', cols, Math.floor(870 / s), s, M, 172, [6, 6, 4, 3][L]);
+  }
+  return { ...m, open: carve(m.cells, m.start[0], rnd) };
+}
+
+function maze({ shape = 'square', level = 'medium' }, rnd) {
+  const { cells, open, start, finish, middle } = buildMaze(shape, level, rnd);
+  let out = heading('Maze')[0];
+  cells.forEach((cell, i) => {
+    for (const [to, wall] of cell.next) if (i < to && !open.has(`${i}-${to}`)) out += wall;
+    for (const [side, wall] of Object.entries(cell.edge)) if (!(i === start[0] && side === String(start[1])) && !(i === finish[0] && side === String(finish[1]))) out += wall;
+  });
+  out += text(Math.max(start[2], M + 36), start[3] - 12, 'START', 20);
+  out += middle ? star(finish[2], finish[3], middle * 0.55) : text(Math.min(finish[2], W - M - 40), finish[3] + 28, 'FINISH', 20);
   return page(out);
 }
 
 // ---- Word search -------------------------------------------------------------------------------
 
+// Each search picks a fresh handful from its theme, so the same theme is a new puzzle every time.
 const WORDS = {
-  animals: ['HORSE', 'PANDA', 'KITTEN', 'DOLPHIN', 'TURTLE', 'RABBIT', 'PENGUIN', 'BUTTERFLY', 'GIRAFFE', 'OTTER'],
-  winter: ['SNOWMAN', 'MITTENS', 'SLED', 'COCOA', 'ICICLE', 'SCARF', 'PENGUIN', 'SKATES', 'BLIZZARD', 'IGLOO'],
-  sweets: ['COOKIE', 'CUPCAKE', 'SPRINKLES', 'BROWNIE', 'DONUT', 'CANDY', 'SUNDAE', 'FUDGE', 'LOLLIPOP', 'PIE'],
-  space: ['ROCKET', 'PLANET', 'COMET', 'SATURN', 'ASTRONAUT', 'GALAXY', 'MOON', 'STARS', 'ORBIT', 'ALIEN'],
+  animals: 'HORSE PANDA KITTEN PUPPY TURTLE RABBIT PENGUIN GIRAFFE OTTER ZEBRA MONKEY ELEPHANT KOALA HAMSTER TIGER RACCOON SLOTH HEDGEHOG FLAMINGO KANGAROO LLAMA SQUIRREL FOX OWL',
+  ocean: 'DOLPHIN WHALE SHARK OCTOPUS SEAHORSE STARFISH CORAL LOBSTER JELLYFISH CRAB SEAL SQUID CLAM PEARL WAVES REEF STINGRAY SEAWEED ANCHOR SHELL NARWHAL SUBMARINE',
+  dinos: 'FOSSIL RAPTOR STEGOSAUR TRICERATOPS CLAWS JURASSIC EGG VOLCANO SPIKES HORNS TAIL BONES ROAR SWAMP PLATES NEST GIANT SCALES FERNS TEETH TRACKS EXTINCT',
+  bugs: 'BUTTERFLY LADYBUG BEETLE CRICKET ANT BUMBLEBEE DRAGONFLY MOTH SPIDER FIREFLY WASP CATERPILLAR SNAIL WORM COCOON ANTENNA WINGS HIVE MANTIS GRASSHOPPER',
+  space: 'ROCKET PLANET COMET SATURN ASTRONAUT GALAXY MOON STARS ORBIT ALIEN METEOR JUPITER MARS VENUS TELESCOPE CRATER ECLIPSE SUN NEPTUNE GRAVITY SATELLITE EARTH',
+  magic: 'UNICORN DRAGON FAIRY CASTLE WIZARD WAND POTION MERMAID KNIGHT CROWN SPARKLE RAINBOW PRINCESS GNOME PEGASUS TREASURE QUEST PHOENIX ENCHANTED GOBLIN TOWER SPELL',
+  sweets: 'COOKIE CUPCAKE SPRINKLES BROWNIE DONUT CANDY SUNDAE FUDGE LOLLIPOP PIE CARAMEL CHOCOLATE GUMDROP FROSTING MARSHMALLOW MILKSHAKE TAFFY WAFFLE VANILLA JELLYBEAN PUDDING TRUFFLE',
+  food: 'PIZZA TACO PANCAKE SPAGHETTI BURRITO POPCORN CHEESE NOODLES PICKLE SANDWICH BAGEL CARROT BANANA MANGO PEACH STRAWBERRY PRETZEL SOUP AVOCADO BROCCOLI WATERMELON MUFFIN',
+  sports: 'SOCCER TENNIS SOFTBALL SWIMMING HOCKEY GOAL TEAM COACH BASKETBALL DANCE GYMNASTICS KICK RUNNING VOLLEYBALL SKATING GOLF TROPHY WHISTLE BIKING KARATE MEDAL BOWLING',
+  school: 'PENCIL ERASER BACKPACK RECESS LIBRARY SCIENCE MATH READING CRAYON GLUE TEACHER MUSIC SPELLING DESK NOTEBOOK LUNCHBOX SCISSORS HISTORY RULER BUS PLAYGROUND MARKERS',
+  music: 'PIANO GUITAR DRUMS VIOLIN FLUTE TRUMPET SINGER MELODY RHYTHM CHORUS CELLO UKULELE CONCERT NOTES BANJO STAGE HARP TEMPO CLARINET BAND SONG TROMBONE',
+  weather: 'SUNSHINE THUNDER LIGHTNING RAINBOW CLOUDS TORNADO SNOWFLAKE BREEZE PUDDLE HAIL FOG STORM ICICLE UMBRELLA DRIZZLE FROST WINDY HUMID FORECAST BLIZZARD SLEET SUNSET',
+  summer: 'BEACH POOL POPSICLE SUNSCREEN CAMPING SANDCASTLE LEMONADE FIREWORKS SPRINKLER VACATION SANDALS PICNIC FIREFLIES HAMMOCK SURFING BUBBLES FISHING BARBECUE CANOE TENT',
+  halloween: 'PUMPKIN GHOST COSTUME CANDY WITCH BAT SPIDER MUMMY SKELETON VAMPIRE CAULDRON MASK OCTOBER BROOM MONSTER WEREWOLF COBWEB LANTERN SPOOKY MOONLIGHT OWL TREAT',
+  winter: 'SNOWMAN MITTENS SLED COCOA ICICLE SCARF PENGUIN SKATES BLIZZARD IGLOO SNOWFLAKE BOOTS FIREPLACE JACKET FROZEN SHOVEL SNOWBALL SKIING BLANKET CHILLY POLAR SWEATER',
+  christmas: 'SANTA REINDEER PRESENT STOCKING ORNAMENT ELF CAROLS TREE GINGERBREAD SLEIGH MISTLETOE WREATH TINSEL ANGEL CHIMNEY BELLS EGGNOG RIBBON HOLLY RUDOLPH COOKIES STAR',
 };
-const DIRS = { easy: [[1, 0], [0, 1]], hard: [[1, 0], [0, 1], [1, 1], [1, -1], [-1, 0], [0, -1], [-1, -1], [-1, 1]] };
+const THEMES = [['surprise', '🎁 Surprise'], ['animals', 'Animals'], ['ocean', 'Ocean'], ['dinos', 'Dinosaurs'], ['bugs', 'Bugs'], ['space', 'Space'], ['magic', 'Magic'], ['sweets', 'Sweets'], ['food', 'Food'],
+  ['sports', 'Sports'], ['school', 'School'], ['music', 'Music'], ['weather', 'Weather'], ['summer', 'Summer'], ['halloween', 'Halloween'], ['winter', 'Winter'], ['christmas', 'Christmas'], ['mine', '✏️ My words']];
+// Harder = a bigger grid with more letters to look through (and a few more words).
+const WORD_LEVELS = { easy: { size: 10, words: 8 }, medium: { size: 14, words: 10 }, hard: { size: 18, words: 12 }, expert: { size: 22, words: 15 } };
 
-/** What she typed → up to 12 words, letters only, 3–12 long. */
+/** `count` words picked at random from a theme, all short enough for the grid. */
+export function pickWords(theme, count, max, rnd) {
+  const pool = WORDS[theme].split(' ').filter((w) => w.length <= max);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  return pool.slice(0, count);
+}
+
+const DIRS = { straight: [[1, 0], [0, 1]], all: [[1, 0], [0, 1], [1, 1], [1, -1], [-1, 0], [0, -1], [-1, -1], [-1, 1]] };
+
+/** What was typed → up to 15 words, letters only, 3–12 long. */
 export function cleanWords(s) {
   const list = String(s || '').toUpperCase().split(/[\s,;]+/).map((w) => w.replace(/[^A-Z]/g, '')).filter((w) => w.length >= 3 && w.length <= 12);
-  return [...new Set(list)].slice(0, 12);
+  return [...new Set(list)].slice(0, 15);
 }
 
 /** Hide the words in a grid that grows until they all fit. Fillers have no vowels, so no surprise words. */
-export function buildWordSearch(words, rnd, dirs = DIRS.easy, min = 11) {
+export function buildWordSearch(words, rnd, dirs = DIRS.straight, min = 10) {
   const order = [...words].sort((a, b) => b.length - a.length);
   for (let size = Math.max(min, ...words.map((w) => w.length)); ; size++) {
     const g = Array.from({ length: size }, () => Array(size).fill(''));
@@ -194,16 +312,18 @@ export function buildWordSearch(words, rnd, dirs = DIRS.easy, min = 11) {
   }
 }
 
-function wordSearch({ theme = 'animals', level = 'easy', words = '' }, rnd) {
+function wordSearch({ theme = 'surprise', level = 'easy', way = 'straight', words = '' }, rnd) {
+  const lv = WORD_LEVELS[level] || WORD_LEVELS.easy;
   const mine = theme === 'mine' ? cleanWords(words) : [];
-  const list = mine.length ? mine : WORDS[theme] || WORDS.animals;
-  const { size, grid } = buildWordSearch(list, rnd, DIRS[level] || DIRS.easy);
-  const [head, top] = heading('Word Search');
-  const box = 720, s = box / size, x0 = (W - box) / 2;
+  const names = Object.keys(WORDS);
+  const t = WORDS[theme] ? theme : names[Math.floor(rnd() * names.length)];
+  const list = mine.length ? mine : pickWords(t, lv.words, lv.size, rnd);
+  const { size, grid } = buildWordSearch(list, rnd, DIRS[way] || DIRS.straight, lv.size);
+  const [head, top] = heading(mine.length ? 'Word Search' : `${THEMES.find(([id]) => id === t)[1]} Word Search`);
+  const box = 700, s = box / size, x0 = (W - box) / 2;
   let out = head + rect(x0 - 8, top, box + 16, box + 8, 14, 4);
   grid.forEach((row, r) => row.forEach((l, c) => { out += text(x0 + (c + 0.5) * s, top + 4 + (r + 0.72) * s, l, n(s * 0.62), { extra: 'font-family="Menlo,Consolas,Courier New,monospace"' }); }));
-  const cols = 3;
-  list.forEach((w, i) => { out += text(x0 + 6 + (i % cols) * (box / cols), top + box + 54 + Math.floor(i / cols) * 40, `☐ ${w}`, 24, { anchor: 'start', weight: 400 }); });
+  list.forEach((w, i) => { out += text(x0 + 6 + (i % 3) * (box / 3), top + box + 52 + Math.floor(i / 3) * 38, `☐ ${w}`, 23, { anchor: 'start', weight: 400 }); });
   return page(out);
 }
 
@@ -242,7 +362,7 @@ function fortuneTeller({ fill = 'ready' }) {
   const P = (x, y) => [cx + x * u, cy + y * u];
   const seg = (a, b, w = 2, dash = '') => line(...P(...a), ...P(...b), w, dash);
   const fold = 'stroke-dasharray="8 7"';
-  const [head] = heading('Fortune Teller', { name: false });
+  const [head] = heading('Fortune Teller');
   let out = head + rect(cx - S / 2, cy - S / 2, S, S, 0, 5);
   out += seg([-2, 0], [0, -2], 2, fold) + seg([0, -2], [2, 0], 2, fold) + seg([2, 0], [0, 2], 2, fold) + seg([0, 2], [-2, 0], 2, fold);
   for (const s of [-1, 1]) out += seg([s, -2], [s, 2], 2, fold) + seg([-2, s], [2, s], 2, fold);
@@ -282,7 +402,7 @@ const star = (x, y, s) => path(`M${Array.from({ length: 10 }, (_, i) => { const 
 const flower = (x, y, s) => Array.from({ length: 6 }, (_, i) => circle(x + s * 0.62 * Math.sin((i * Math.PI) / 3), y - s * 0.62 * Math.cos((i * Math.PI) / 3), s * 0.36)).join('') + circle(x, y, s * 0.3, 3, '#fff');
 
 function bookmarks(_, rnd) {
-  const [head] = heading('Bookmarks', { name: false });
+  const [head] = heading('Bookmarks');
   const w = 165, gap = 26, top = 135, h = 880, x0 = (W - (w * 4 + gap * 3)) / 2;
   const shapes = [heart, star, flower];
   let out = head + text(W - M, 98, 'Color, cut out, read!', 22, { anchor: 'end', weight: 400 });
@@ -336,15 +456,17 @@ export const SHEETS = [
   { id: 'mandala', icon: '🌸', title: 'Mandala', blurb: 'A new pattern every time', group: 'Draw & color', make: mandala, fresh: true, options: [
     { key: 'petals', label: 'Petals', def: '8', choices: [['6', '6'], ['8', '8'], ['12', '12']] }] },
   { id: 'tictactoe', icon: '⭕', title: 'Tic-tac-toe', blurb: 'Boards for two players', group: 'Games', make: ticTacToe, options: [
-    { key: 'size', label: 'Boards', def: 'six', choices: [['one', '1 giant'], ['six', '6'], ['twelve', '12']] }] },
+    { key: 'size', label: 'Boards', def: 'six', choices: [['six', '6'], ['twelve', '12']] }] },
   { id: 'dots', icon: '🔵', title: 'Dots & boxes', blurb: 'Connect dots, steal boxes', group: 'Games', make: dotsAndBoxes, options: [
     { key: 'size', label: 'Boxes', def: 'medium', choices: [['big', 'Big'], ['medium', 'Medium'], ['small', 'Tiny']] }] },
-  { id: 'maze', icon: '🌀', title: 'Maze', blurb: 'A new maze every time', group: 'Games', make: maze, fresh: true, options: [
-    { key: 'level', label: 'How hard?', def: 'medium', choices: [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']] }] },
-  { id: 'words', icon: '🔎', title: 'Word search', blurb: 'Pick a theme or your own words', group: 'Games', make: wordSearch, fresh: true,
+  { id: 'maze', icon: '🌀', title: 'Maze', blurb: 'Circles, hearts, stars and more', group: 'Games', make: maze, fresh: true, options: [
+    { key: 'shape', label: 'Shape', def: 'square', choices: [['square', 'Square'], ['circle', 'Circle'], ['heart', 'Heart'], ['star', 'Star'], ['diamond', 'Diamond'], ['honeycomb', 'Honeycomb']] },
+    { key: 'level', label: 'How hard?', def: 'medium', choices: [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['expert', 'Super hard']] }] },
+  { id: 'words', icon: '🔎', title: 'Word search', blurb: '16 themes, new words every time', group: 'Games', make: wordSearch, fresh: true,
     text: { key: 'words', when: ['theme', 'mine'], label: 'Your words (3 to 12 letters each)', hint: 'pizza, puppy, soccer' }, options: [
-      { key: 'theme', label: 'Words', def: 'animals', choices: [['animals', 'Animals'], ['winter', 'Winter'], ['sweets', 'Sweets'], ['space', 'Space'], ['mine', 'My words']] },
-      { key: 'level', label: 'How hard?', def: 'easy', choices: [['easy', 'Easy'], ['hard', 'Diagonal & backwards']] }] },
+      { key: 'theme', label: 'Words about', def: 'surprise', choices: THEMES },
+      { key: 'level', label: 'How hard?', def: 'easy', choices: [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['expert', 'Super hard']] },
+      { key: 'way', label: 'Words can go', def: 'straight', choices: [['straight', 'Across & down'], ['all', 'Any way, even backwards']] }] },
   { id: 'fortune', icon: '🔮', title: 'Fortune teller', blurb: 'Cut, fold and ask it', group: 'Make & write', make: fortuneTeller, options: [
     { key: 'fill', label: 'Fortunes', def: 'ready', choices: [['ready', 'Filled in'], ['blank', 'Write my own']] }] },
   { id: 'bookmarks', icon: '🔖', title: 'Bookmarks', blurb: 'Four to color and cut out', group: 'Make & write', make: bookmarks, fresh: true, options: [] },

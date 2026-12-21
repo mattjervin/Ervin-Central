@@ -1105,6 +1105,8 @@ body[data-route="print"] { --pr: var(--purple); }
 .sheet-opts { gap: 14px; }
 .opt { gap: 7px; }
 .opt-l { font-size: 14px; font-weight: 700; color: var(--t2); }
+.pills.many { gap: 6px; }
+.pills.many .choice-pill { min-height: 44px; padding: 0 13px; font-size: 14px; }
 .idea-l { font: 700 21px var(--display); color: var(--t0); }
 textarea {
   width: 100%; min-height: 60px; padding: 14px 16px; border-radius: 16px; resize: vertical; border: 1px solid var(--hair2); background: rgba(0, 0, 0, 0.3);

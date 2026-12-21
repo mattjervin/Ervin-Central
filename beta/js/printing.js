@@ -121,10 +121,10 @@ function checked(r) {
 let fakeDrawings = {};
 
 /** Ask for a drawing; resolves its id. The id is made here, so a retry can't pay for two pictures. */
-export async function askForDrawing({ kid, idea, style, detail }) {
+export async function askForDrawing({ idea, style, detail }) {
   const id = uid();
   if (isPreview()) { fakeDrawings[id] = { at: Date.now(), n: Object.keys(fakeDrawings).length }; return id; }
-  checked(await notYet('not-ready', rpc('ec_draw', { p_id: id, p_kid: kid, p_idea: idea, p_style: style, p_detail: detail })));
+  checked(await notYet('not-ready', rpc('ec_draw', { p_id: id, p_idea: idea, p_style: style, p_detail: detail })));
   return id;
 }
 
@@ -144,14 +144,14 @@ export async function getDrawing(id) {
 let fakeJobs = [];
 
 /** Queue a finished page for the printer. */
-export async function sendToPrinter({ kid, title, png }) {
+export async function sendToPrinter({ title, png }) {
   const id = uid();
-  if (isPreview()) { fakeJobs.unshift({ id, title, kid, at: Date.now() }); return id; }
-  checked(await notYet('no-printer', rpc('ec_print_add', { p_id: id, p_kid: kid, p_title: title, p_png: await toBase64(png) })));
+  if (isPreview()) { fakeJobs.unshift({ id, title, at: Date.now() }); return id; }
+  checked(await notYet('no-printer', rpc('ec_print_add', { p_id: id, p_title: title, p_png: await toBase64(png) })));
   return id;
 }
 
-/** { online, jobs: [{ id, title, kid, status, at }] } — newest first, the last day. */
+/** { online, jobs: [{ id, title, status, at }] } — newest first, the last day. */
 export async function printQueue() {
   if (isPreview()) {
     const st = (j) => { const s = Date.now() - j.at; return s < 3000 ? 'waiting' : s < 7000 ? 'printing' : 'printed'; };
