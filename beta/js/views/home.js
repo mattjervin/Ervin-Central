@@ -1,4 +1,4 @@
-// Today (#/today) — the family board, one tap from Home (landing.js). Phone first. A short live landscape carries the greeting, clock, weather and what to wear; under it
+// Home (#/today) — the family board, behind the Home tab and the front door's first button (landing.js). Phone first. A short live landscape carries the greeting, clock, weather and what to wear; under it
 // is Today: each girl's day (school hours, specials, activities with a countdown to the next one,
 // lunch, one link to School). Then where the girls sleep, what's coming up (5, then "See all"), how the
 // chores are going, and big fold-down buttons for Tomorrow and the 4-day forecast; countdowns stay open.
@@ -10,7 +10,7 @@ import { foldCard, foldEvents } from './coins.js';
 import { sceneSvg, moveSky, sunTimes, skyLabel } from '../scene.js';
 import { esc, greeting, clock, ymd, relDay, plural, addDays, parseYmd, DOW, DOW3, MONTH } from '../util.js';
 
-export const title = 'Today';
+export const title = 'Home';
 
 export function render() {
   const now = new Date();
