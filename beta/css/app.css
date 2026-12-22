@@ -1051,7 +1051,8 @@ body[data-route="grandparents"] .admin-link, body[data-route="grandparents"] .si
 .ld-hero .eyebrow { margin-bottom: 4px; }
 .big-btns { flex: 1; display: grid; gap: 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .big-btn {
-  --c: var(--acc); position: relative; overflow: hidden; min-height: 128px; display: flex; align-items: center; justify-content: center; gap: 20px; padding: 18px 22px;
+  --c: var(--acc); position: relative; overflow: hidden; min-height: 128px; padding: 18px 20px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: center; column-gap: 18px; row-gap: 4px;
   border-radius: 28px; border: 1.5px solid color-mix(in srgb, var(--c) 55%, transparent);
   background: linear-gradient(150deg, color-mix(in srgb, var(--c) 26%, var(--s2)), color-mix(in srgb, var(--c) 7%, var(--s1)));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 36px rgba(0, 0, 0, 0.3); transition: transform 0.2s var(--spring);
@@ -1059,17 +1060,33 @@ body[data-route="grandparents"] .admin-link, body[data-route="grandparents"] .si
 .big-btn:active { transform: scale(0.97); }
 .bb-chores { --c: var(--coin); }
 .bb-print { --c: var(--purple); }
-.bb-art { flex: none; width: 84px; height: 84px; }
-.bb-art svg { width: 100%; height: 100%; fill: none; stroke: color-mix(in srgb, var(--c) 75%, white); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.bb-art { width: 84px; height: 84px; grid-row: 1 / span 2; }
+.bb-art svg { display: block; width: 100%; height: 100%; fill: none; stroke: color-mix(in srgb, var(--c) 75%, white); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .bb-art .fill { fill: var(--c); }
 .bb-art .paper { fill: #fff; stroke: color-mix(in srgb, var(--c) 75%, white); }
-.bb-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.bb-text b { font: 800 30px/1.1 var(--display); letter-spacing: 0.02em; color: var(--t0); }
-.bb-text small { font-size: 14.5px; font-weight: 600; color: var(--t2); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.bb-label { align-self: end; font: 800 34px/1.1 var(--display); letter-spacing: 0.02em; color: var(--t0); }
+.bb-body { align-self: start; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 18px; font-weight: 700; line-height: 1.3; color: var(--t0); }
+.bb-body small { font-size: 15px; font-weight: 600; color: var(--t2); }
+/* Home has the most to say: its title and the weather share a line, and the list gets the full width. */
+.bb-home { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 14px; row-gap: 12px; }
+.bb-home .bb-art { width: 56px; height: 56px; grid-row: auto; }
+.bb-home .bb-label { align-self: center; }
+.bb-home .bb-body { grid-column: 1 / -1; gap: 8px; }
+.bb-wx { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; white-space: nowrap; }
+.bb-wx b { font-size: 25px; font-weight: 800; color: var(--t0); }
+.bb-wx small { font-size: 14px; font-weight: 700; color: var(--t2); }
+.bb-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; font-size: 17px; }
+.bb-row i { font-style: normal; text-align: center; }
+.bb-row span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.bb-row em { font-style: normal; font-size: 14.5px; color: var(--acc-light); white-space: nowrap; }
+.bb-kid { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 20px; }
+.bb-kid b { margin-left: auto; font-size: 25px; font-weight: 800; color: var(--coin); font-variant-numeric: tabular-nums; }
 @media (min-width: 701px) {
   .landing { max-width: 1100px; width: 100%; margin: 0 auto; min-height: 0; }
-  .big-btn { flex-direction: column; text-align: center; min-height: 300px; }
-  .bb-art { width: 120px; height: 120px; }
+  .big-btn { min-height: 300px; }
+  .bb-chores, .bb-print { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; row-gap: 10px; }
+  .bb-chores .bb-art, .bb-print .bb-art { width: 110px; height: 110px; grid-row: auto; }
+  .bb-chores .bb-body { width: 100%; max-width: 230px; }
 }
 
 /* ---- Print Station (print.js) ----------------------------------------------------------------------- */
@@ -1131,8 +1148,7 @@ textarea::placeholder { color: var(--t4); }
   .sheet-page { grid-template-columns: 340px minmax(0, 1fr); align-items: start; }
 }
 @media (max-width: 700px) {
-  .big-btns { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; gap: 12px; }
-  .big-btn { justify-content: flex-start; }
+  .big-btns { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(auto, 1fr) minmax(auto, 1fr); gap: 12px; }
   .ld-hero .headline { font-size: 25px; }
   .sheet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tabs a { padding: 0 4px; gap: 6px; min-height: 50px; font-size: 15px; }
