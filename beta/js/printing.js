@@ -1,7 +1,7 @@
 // Print Station's plumbing: turning a page into a black-and-white PNG, the AI drawing requests, and the
 // print queue. Views (views/print.js) never talk to Supabase about printing except through here.
 //
-//   idea → ec_draw → Edge Function (Claude tidies the idea, OpenAI draws it) → ec_drawing → preview
+//   idea → ec_draw → Print Center on the Windows PC (ChatGPT checks the idea and draws it) → ec_drawing → preview
 //   any page → PNG made on this phone → ec_print_add → the printer PC picks it up and prints it
 //
 // The PC only ever gets finished letter-size PNGs, so adding a new sheet never touches it.
@@ -104,6 +104,8 @@ const WHY = {
   'draw-limit': 'That’s all the drawings for today. More tomorrow!',
   'print-limit': 'That’s all the printing for today. More tomorrow!',
   'not-ready': 'The drawing helper isn’t hooked up yet. The other pages work!',
+  asleep: 'The drawing computer is asleep. Try again in a bit.',
+  'draw-paused': 'Drawings are turned off right now. The other pages work!',
   'no-printer': 'The printer isn’t hooked up yet. Use “Print from this device” below.',
 };
 export const explain = (err) => WHY[err?.message] || (err?.status === 404 ? 'This part isn’t hooked up yet.' : navigator.onLine === false ? 'You’re offline. Try again in a bit.' : 'That didn’t work. Try again in a minute.');
