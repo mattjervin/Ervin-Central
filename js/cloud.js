@@ -8,6 +8,26 @@
 
 const KEY = 'ervin-central:key';
 
+// ---- Preview (building new things) ----
+// `?preview` on this Mac's own dev server shows the family pages from private/data/ with no Supabase
+// behind them: nothing is read from or written to the real log, and printing is pretended. Only a
+// local address can turn it on, and private/ is never deployed, so the live site can't be opened this way.
+
+export const isLocalHost = (h) => /^(localhost|127\.0\.0\.1|\[::1\]|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[\w-]+\.local)$/.test(h || '');
+let preview = null;
+export function isPreview() {
+  if (preview === null) {
+    preview = false;
+    if (typeof location !== 'undefined' && isLocalHost(location.hostname)) {
+      try {
+        if (new URLSearchParams(location.search).has('preview')) sessionStorage.setItem('ec-preview', '1');
+        preview = sessionStorage.getItem('ec-preview') === '1';
+      } catch { /* private mode */ }
+    }
+  }
+  return preview;
+}
+
 let site = null; // data/site.json → sync: { url, key, schema, pollSeconds, vapidPublicKey }
 
 export function setSite(sync) { site = sync?.url && sync?.key ? { ...sync, url: sync.url.replace(/\/$/, ''), schema: sync.schema || 'public' } : null; }

@@ -1,10 +1,28 @@
-# Coloring pages — plan (not built yet)
+# Print Station — plan and status
 
 A girl types what she wants to color ("a unicorn on a skateboard eating pizza"). AI draws it as
 black-and-white line art, she sees a preview, taps Print, and it comes out of the home printer.
 
-Status: idea checked and planned (2026-12-14). Nothing built. Printer not bought yet (planned:
-Brother HL-L3220CDW, a Wi-Fi color laser).
+Status: **live since 2026-12-22 (v38).** It grew into Print Station
+(`#/print`): AI drawings, dot pictures and fourteen ready-made sheets, plus a three-button front door. The
+printer (Brother HL-L3220CDW) is bought. The database part is on (2026-12-22); Print Center is on the PC and checking in. Since 1.1.0 it takes settings from the Mac and updates itself (proven on the PC: 1.1.0 → 1.1.1 → 1.1.2).
+Where the code differs from the plan below, the code wins: finished PNGs go through the database
+(`print_jobs`), so there's no Storage bucket; the PC has its own key that opens only the print queue;
+its key is stored with Windows DPAPI; the drawing is made by Print Center on the PC, not in Supabase,
+so drawings need the PC awake; the image model is `gpt-image-2.6-flare`.
+
+No names (Matt, 2026-12-21): Print Station never asks for or stores who drew or printed something. Any
+`kid` column or per-girl limit in the old plan below is out.
+
+## See it
+Run the dev server and open `http://localhost:8765/?preview`: family pages from `private/data`, sample
+drawings, a pretend printer, and no connection to the real data. It works only on a local address.
+
+## Still Matt's call
+Limits (now 20 drawings and 30 pages a day for the whole family, in `print_config`),
+whether pages cost coins, whether a parent OKs them.
+
+# The original plan (2026-12; the notes above win where they differ)
 
 ## Decisions so far
 - **Claude doesn't draw the picture.** Claude can't generate images (Claude Design makes layouts,

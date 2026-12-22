@@ -33,27 +33,31 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800;900&family=Inter:wght@400;500;600;700;800;900&display=swap">
-  <link rel="stylesheet" href="css/app.css?v=37">
+  <link rel="stylesheet" href="css/app.css?v=38">
   <!-- Every module carries the version, not just app.js: otherwise a phone can pair a fresh app.js with
        yesterday's cached data.js and open on a blank page. Bump all of these with app.js (a test checks). -->
   <script type="importmap">
   { "imports": {
-    "./js/cloud.js": "./js/cloud.js?v=37",
-    "./js/data.js": "./js/data.js?v=37",
-    "./js/linq.js": "./js/linq.js?v=37",
-    "./js/push.js": "./js/push.js?v=37",
-    "./js/scene.js": "./js/scene.js?v=37",
-    "./js/store.js": "./js/store.js?v=37",
-    "./js/ui.js": "./js/ui.js?v=37",
-    "./js/util.js": "./js/util.js?v=37",
-    "./js/views/admin.js": "./js/views/admin.js?v=37",
-    "./js/views/calendar.js": "./js/views/calendar.js?v=37",
-    "./js/views/chores.js": "./js/views/chores.js?v=37",
-    "./js/views/coins.js": "./js/views/coins.js?v=37",
-    "./js/views/grandparents.js": "./js/views/grandparents.js?v=37",
-    "./js/views/home.js": "./js/views/home.js?v=37",
-    "./js/views/lock.js": "./js/views/lock.js?v=37",
-    "./js/views/school.js": "./js/views/school.js?v=37"
+    "./js/cloud.js": "./js/cloud.js?v=38",
+    "./js/data.js": "./js/data.js?v=38",
+    "./js/linq.js": "./js/linq.js?v=38",
+    "./js/printing.js": "./js/printing.js?v=38",
+    "./js/push.js": "./js/push.js?v=38",
+    "./js/scene.js": "./js/scene.js?v=38",
+    "./js/sheets.js": "./js/sheets.js?v=38",
+    "./js/store.js": "./js/store.js?v=38",
+    "./js/ui.js": "./js/ui.js?v=38",
+    "./js/util.js": "./js/util.js?v=38",
+    "./js/views/admin.js": "./js/views/admin.js?v=38",
+    "./js/views/calendar.js": "./js/views/calendar.js?v=38",
+    "./js/views/chores.js": "./js/views/chores.js?v=38",
+    "./js/views/coins.js": "./js/views/coins.js?v=38",
+    "./js/views/grandparents.js": "./js/views/grandparents.js?v=38",
+    "./js/views/home.js": "./js/views/home.js?v=38",
+    "./js/views/landing.js": "./js/views/landing.js?v=38",
+    "./js/views/lock.js": "./js/views/lock.js?v=38",
+    "./js/views/print.js": "./js/views/print.js?v=38",
+    "./js/views/school.js": "./js/views/school.js?v=38"
   } }
   </script>
 </head>
@@ -71,9 +75,10 @@
 
       <nav class="tabs" id="tabs">
         <span class="tab-glider" aria-hidden="true"></span>
-        <a href="#/home" data-route="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
+        <a href="#/today" data-route="today"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
         <a href="#/chores" data-route="chores"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12l3 3 5-6"/></svg><span>Chores</span><em id="coins-badge" hidden></em></a>
-        <!-- Computers only: phones keep the girls' focus on Home and Chores (css: .desk-tab). -->
+        <a href="#/print" data-route="print"><svg viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-3"/><path d="M7 14h10v7H7z"/></svg><span>Print</span></a>
+        <!-- Computers only: phones keep the girls' focus on Home, Chores and Print (css: .desk-tab). -->
         <a class="desk-tab" href="#/calendar" data-route="calendar"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Calendar</span></a>
         <a class="desk-tab" href="#/school" data-route="school"><svg viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/></svg><span>School</span></a>
         <a class="desk-tab" href="#/grandparents" data-route="grandparents"><svg viewBox="0 0 24 24"><circle cx="8" cy="7" r="3"/><circle cx="16" cy="7" r="3"/><path d="M2 20c0-3.5 2.7-6 6-6s6 2.5 6 6M10 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/></svg><span>Grandparents</span></a>
@@ -92,12 +97,13 @@
   <main id="main" class="page"></main>
 
   <footer class="site-foot">
+    <p class="beta-note">Test version. Chores and coins here are the real ones.</p>
     <button id="parent-btn" class="parent-btn"><span class="pb-i" aria-hidden="true">🔒</span><span id="parent-btn-l">Parent management</span></button>
   </footer>
 
   <div id="modal" class="modal"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="js/app.js?v=37"></script>
+  <script type="module" src="js/app.js?v=38"></script>
 </body>
 </html>

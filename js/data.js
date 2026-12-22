@@ -8,7 +8,7 @@
 // sleep schedule). Only data/site.json (where Supabase is) and data/wear.json are public files.
 
 import { addDays, at, clock, mondayOf, parseYmd, ymd } from './util.js';
-import { rpc, setSite, setDeviceKey, deviceKey } from './cloud.js';
+import { rpc, setSite, setDeviceKey, deviceKey, isPreview } from './cloud.js';
 
 const clockShort = (hhmm) => clock(hhmm, false);
 import { fetchMenu } from './linq.js';
@@ -42,7 +42,7 @@ function useConfig(got, site, wear) {
  * waiting on two network calls; loadConfig() then refreshes it. False when there's no usable copy.
  */
 export function loadCachedConfig() {
-  const c = deviceKey() && readCache();
+  const c = !isPreview() && deviceKey() && readCache();
   if (c?.scope !== 'family' || !c.site) return false; // copies from before 2026-11-14 lack site/wear
   useConfig(c, c.site, c.wear || { rules: [] });
   return true;
@@ -55,6 +55,12 @@ export async function loadConfig(version) {
     getJson('data/site.json'),
     getJson('data/wear.json').catch(() => ({ rules: [] })),
   ]);
+  if (isPreview()) { // local dev only: the family's files straight from private/data, no Supabase
+    const names = ['family', 'calendar', 'chores', 'school', 'menus'];
+    const files = await Promise.all(names.map((n) => getJson(`private/data/${n}.json`)));
+    useConfig({ scope: 'family', ...Object.fromEntries(names.map((n, i) => [n, files[i]])) }, { ...site, sync: null }, wear);
+    return true;
+  }
   setSite(site.sync);
   let got;
   try {

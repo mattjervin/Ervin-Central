@@ -11,20 +11,23 @@ import { setVersion } from './cloud.js';
 import { registerWorker } from './push.js';
 import { store } from './store.js';
 import { isParent, parentNow, requireParent } from './ui.js';
-import { $, $$, esc, clock, ymd } from './util.js';
-import * as home from './views/home.js';
+import { $, $$, esc, clock, ymd, isBeta } from './util.js';
+import * as home from './views/landing.js';
+import * as today from './views/home.js';
 import * as calendar from './views/calendar.js';
 import * as school from './views/school.js';
 import * as chores from './views/chores.js';
 import * as admin from './views/admin.js';
+import * as print from './views/print.js';
 import * as grandparents from './views/grandparents.js';
 import * as lock from './views/lock.js';
 
-// The top bar is Home and Chores on phones (the girls' focus); computers also get Calendar and School.
-// On phones, Calendar is reached from Home's Coming Up card, School from each girl's Today column.
+// Home is the front door: three big buttons (Calendar, Chores, Printing) and a strip to Today, the
+// family board. The top bar is Home, Chores and Print on phones; computers also get Today, Calendar and
+// School. On phones, School is reached from each girl's Today column.
 // Parent management lives in the footer; Coins live on the Chores page.
 // Grandparents Central (a page Matt sends to the grandparents) hangs off the bottom of the calendar.
-const ROUTES = { home, calendar, school, chores, admin, grandparents };
+const ROUTES = { home, today, calendar, school, chores, print, admin, grandparents };
 const ALIASES = { coins: 'chores' }; // old bookmarks
 
 function parseHash() {
@@ -254,6 +257,7 @@ async function checkForUpdate() {
 
 async function boot() {
   setVersion(VERSION);
+  document.body.classList.toggle('beta', isBeta());
   // A family device paints from the copy it saved last time and refreshes behind it (freshConfig).
   const cached = loadCachedConfig();
   if (!cached) {
