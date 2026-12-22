@@ -557,7 +557,7 @@ export async function weather() {
 
 const SNOW = [71, 73, 75, 77, 85, 86];
 
-/** Outfit for one forecast day, from the rules in data/wear.json: [{ group, icon, text }]. */
+/** What to say for one forecast day, from the rules in data/wear.json: [{ group, text }]. */
 export function whatToWear(day) {
   const hi = day.feelsHi ?? day.hi, lo = day.feelsLo ?? day.lo;
   const f = { hi, lo, swing: hi - lo, rain: day.rain ?? 0, snow: SNOW.includes(day.code), wind: day.wind ?? 0, uv: day.uv ?? 0,
@@ -570,6 +570,29 @@ export function whatToWear(day) {
   const out = new Map();
   for (const r of cfg.wear?.rules || []) if (!out.has(r.group) && ok(r.when || {})) out.set(r.group, r);
   return [...out.values()];
+}
+
+/** The whole statement: "It’s going to be cold out, so dress warm: … Bring a rain jacket." */
+export function wearLine(day, tomorrow = false) {
+  const s = whatToWear(day).map((r) => r.text).join(' ');
+  return tomorrow ? s.replace(/^It’s going/, 'Tomorrow’s going') : s;
+}
+
+/** The forecast in one sentence: "It’s going to be cloudy today with a high of 34° and a chance of snow." */
+export function weatherLine(day, tomorrow = false) {
+  const c = day.code, snowCode = SNOW.includes(c), snow = snowCode && day.hi <= 40, wet = c >= 51 && !snowCode;
+  const sky = snow ? 'snowy' : c >= 95 ? 'stormy' : wet ? 'rainy' : snowCode ? 'cloudy' : c >= 45 ? 'foggy' : c === 3 ? 'cloudy' : c === 2 ? 'partly cloudy' : 'sunny';
+  const what = snowCode || day.hi <= 34 ? 'snow' : 'rain';
+  const odds = !snow && !wet && day.rain >= 20 ? ` and a ${day.rain >= 60 ? 'good ' : ''}chance of ${what}` : '';
+  return `${tomorrow ? 'Tomorrow’s going' : 'It’s going'} to be ${sky}${day.wind >= 20 ? ' and windy' : ''}${tomorrow ? '' : ' today'} with a high of ${day.hi}°${odds}.`;
+}
+
+/** Feels-like temperature → a color: dark blue at 32° and under, up to bright red at 80° and over. */
+const FEELS = [[32, [16, 42, 150]], [45, [28, 110, 215]], [56, [10, 140, 150]], [65, [40, 150, 70]], [72, [205, 130, 0]], [80, [235, 32, 24]]];
+export function feelsColor(f) {
+  const at = Math.min(80, Math.max(32, f)), i = Math.max(1, FEELS.findIndex(([t]) => t >= at));
+  const [t0, a] = FEELS[i - 1], [t1, b] = FEELS[i], k = (at - t0) / (t1 - t0);
+  return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * k)).join(', ')})`;
 }
 
 /** Last weather we fetched, without waiting (the Home scene repaints every minute from this). */

@@ -1,20 +1,19 @@
-// Home (#/today) — the family board, behind the Home tab and the front door's first button (landing.js). Phone first. A short live landscape carries the greeting, clock, weather and what to wear; under it
+// Home (#/today) — the family board, behind the Home tab and the front door's first button (landing.js). Phone first. A short live landscape carries the greeting, clock, and the weather and what to wear as two plain statements; under it
 // is Today: each girl's day (school hours, specials, activities with a countdown to the next one,
-// lunch, one link to School). Then where the girls sleep, what's coming up (5, then "See all"), how the
+// lunch, one link to School). Then where the girls sleep, what's coming up (5; the header opens the full calendar), how the
 // chores are going, and big fold-down buttons for Tomorrow and the 4-day forecast; countdowns stay open.
 
-import { cfg, kids, choreKids, choresFor, weeklyFor, periodKey, myKid, itemsOn, holidaysIn, menuRange, weather, lastWeather, whatToWear, schoolDay, schoolOf, sleepOn, nextSwitch, countdowns } from '../data.js';
+import { cfg, kids, choreKids, choresFor, weeklyFor, periodKey, me, myKid, itemsOn, holidaysIn, menuRange, weather, lastWeather, wearLine, weatherLine, feelsColor, schoolDay, schoolOf, sleepOn, nextSwitch, countdowns } from '../data.js';
 import { card, header, empty, avatar, whoDots, whoColor, chip, awayMap, coin, ring } from '../ui.js';
 import { store } from '../store.js';
 import { foldCard, foldEvents } from './coins.js';
-import { sceneSvg, moveSky, sunTimes, skyLabel } from '../scene.js';
+import { sceneSvg, moveSky, skyLabel } from '../scene.js';
 import { esc, greeting, clock, ymd, relDay, plural, addDays, parseYmd, DOW, DOW3, MONTH } from '../util.js';
 
 export const title = 'Home';
 
 export function render() {
   const now = new Date();
-  const mine = myKid();
 
   return `
   <section class="home-hero anim-fade-up" id="scene">
@@ -22,15 +21,14 @@ export function render() {
     <div class="hh-overlay">
       <div class="hh-greet">
         <div class="eyebrow">${esc(`${DOW[now.getDay()]} · ${MONTH[now.getMonth()].slice(0, 3)} ${now.getDate()}`)}</div>
-        <h1 class="headline">${esc(greeting(now))},<br><em>${esc(mine ? mine.name : `${cfg.family.family}s`)}</em></h1>
+        <h1 class="headline">${esc(greeting(now))},<br><em>${esc(me()?.name || `${cfg.family.family}s`)}</em></h1>
       </div>
       <div class="hh-now">
         <div class="big-clock" data-clock="long"></div>
         <div class="hh-wx" id="now-wx"></div>
       </div>
     </div>
-    <div class="hh-facts" id="hh-facts"></div>
-    <div class="hh-wear" id="wear" hidden></div>
+    <div class="hh-say" id="say" hidden></div>
   </section>
 
   <div class="board">
@@ -49,12 +47,9 @@ export function mount(root, rerender) {
   weather().then((w) => {
     minute(root); // paint the live weather into the sky
     const now = new Date();
-    const { rise, set } = sunTimes(now, cfg.family.location.sun);
-    const h = now.getHours() + now.getMinutes() / 60;
     const nw = root.querySelector('#now-wx');
     if (nw) nw.innerHTML = `<div class="hh-temp"><span class="wx-i">${w.now.icon}</span>${w.now.temp}°</div>`;
-    weatherFacts(root.querySelector('#hh-facts'), w, skyLabel(w.now.code, h < rise || h > set));
-    wearStrip(root.querySelector('#wear'), w, now);
+    sayWeather(root.querySelector('#say'), w, now);
     const f = root.querySelector('#wx4');
     if (f) f.innerHTML = w.days.slice(0, 4).map((d, i) => {
       const dt = parseYmd(d.date);
@@ -81,33 +76,14 @@ export function minute(root) {
 
 const sceneOpts = () => ({ sun: cfg.family.location.sun, weather: lastWeather()?.now });
 
-/** Today's weather in pills along the banner: sky, feels-like, high/low, then rain, snow, wind and UV when they matter. */
-function weatherFacts(el, w, sky) {
-  const d = w.days[0];
-  if (!el || !d) return;
-  const facts = [
-    [w.now.icon, sky],
-    ['🌡️', `Feels ${w.now.feels}°`],
-    ['', `↑${d.hi}° ↓${d.lo}°`],
-    d.rain >= 20 && ['💧', `${d.rain}% rain`],
-    SNOW.includes(d.code) && ['❄️', 'Snow'],
-    Math.max(d.wind, w.now.wind) >= 15 && ['💨', `${Math.max(d.wind, w.now.wind)} mph wind`],
-    d.uv >= 6 && ['🕶️', `UV ${d.uv}`],
-  ].filter(Boolean);
-  el.innerHTML = facts.map(([i, t]) => `<span class="hh-fact">${i ? `<span class="wi">${i}</span>` : ''}${esc(t)}</span>`).join('');
-}
-const SNOW = [71, 73, 75, 77, 85, 86];
-
-/** What to wear, across the bottom of the banner — tomorrow's once it's mid-afternoon (clothes get picked the night before). */
-function wearStrip(el, w, now) {
-  if (!el) return;
-  const tmr = now.getHours() >= 15;
-  const d = w.days[tmr ? 1 : 0];
-  const fits = d ? whatToWear(d) : [];
-  if (!fits.length) return;
-  el.innerHTML = `
-    <span class="hh-wear-l">Wear${tmr ? `<small>tmrw ${d.hi}°/${d.lo}°</small>` : ''}</span>
-    ${fits.map((f) => `<span class="wear-it"><span class="wi">${esc(f.icon)}</span>${esc(f.text)}</span>`).join('')}`;
+/** Under the greeting, two plain statements: the weather, then what to wear (its label is colored by how warm
+ *  it will feel). Clothes switch to tomorrow at 3 pm (they get picked the night before), the weather at 6. */
+function sayWeather(el, w, now) {
+  const h = now.getHours(), wx = w.days[h >= 18 ? 1 : 0], wear = h >= 15 ? w.days[1] : w.days[0] && { ...w.days[0], ...(h >= 11 && { feelsLo: Math.min(w.now.feels, w.days[0].feelsHi) }) }; // by 11 the cold morning is over
+  if (!el || !wx || !wear) return;
+  const feels = Math.abs(w.now.feels - w.now.temp) >= 4 ? ` Feels like ${w.now.feels}° right now.` : '';
+  el.innerHTML = `<p>${esc(weatherLine(wx, h >= 18) + feels)}</p>
+    <p><b class="wear-l" style="--f:${feelsColor(wear.feelsHi)}">What to wear</b> ${esc(wearLine(wear, h >= 15))}</p>`;
   el.hidden = false;
 }
 
@@ -200,8 +176,7 @@ function todayCard(now, i) {
     ${header('Today', { eyebrow: count ? `${plural(count, 'thing')} on the calendar` : 'Nothing on the calendar' })}
     <div class="td-family">${[dayNow.family, ...famChips(family, true)].join('')}</div>
     <div class="td-cols">${cols}</div>
-    <a class="td-more" href="#/school">🎒 School details <span aria-hidden="true">→</span></a>
-    ${schoolToday && now.getHours() < 13 ? `<div class="td-lunch" data-lunch="${ymd(now)}"></div>` : ''}`, 'today-card', i);
+    ${schoolToday && now.getHours() < 13 ? `<div class="td-lunch" data-lunch="${ymd(now)}"></div>` : '<a class="td-more" href="#/school">🎒 School details <span aria-hidden="true">→</span></a>'}`, 'today-card', i);
 }
 
 /** Tomorrow, behind a big button: day type, specials and each girl's things. */
@@ -296,14 +271,14 @@ function weekendsLine(now) {
   return `<div class="weekends">${wk.join('')}</div>`;
 }
 
-/** The next few notable things beyond this week — games, parties, events (not routine practices). */
+/** The next few things after today (today has its own card). */
 const COMING = 5;
 
 function comingCard(now, i) {
   const ks = kids();
   const out = [];
   const seen = new Set(); // weekly activities show just their next session
-  for (let d = 0; d < 60 && out.length < COMING; d++) {
+  for (let d = 1; d < 60 && out.length < COMING; d++) {
     const day = addDays(now, d);
     for (const x of itemsOn(day)) {
       if (x.kind === 'school' || x.schoolDays || (x.kind === 'noschool' && !x.firstOfRun)) continue;
@@ -317,15 +292,14 @@ function comingCard(now, i) {
     }
   }
   return card(`
-    ${header('Coming Up', { color: 'var(--acc)', href: '#/calendar', eyebrow: 'Games · activities · days off · holidays' })}
+    ${header('Coming Up', { color: 'var(--acc)', href: '#/calendar', eyebrow: 'After today' })}
     ${out.slice(0, COMING).map((x, j) => `
       <div class="cu-row anim-row ${x.kind}" style="--c:${esc(whoColor(x.who, ks))};--i:${j}">
         <div class="cu-date"><span class="cu-dow">${DOW3[x.date.getDay()]}</span><span class="cu-day">${x.date.getDate()}</span></div>
         <div class="cu-main"><div class="cu-title">${esc(x.icon)} ${esc(x.title)}</div>
           <div class="cu-sub">${esc([x.allDay ? relDay(x.date, now) : `${relDay(x.date, now)} · ${clock(x.start)}`, x.detail].filter(Boolean).join(' · '))}</div>${awayMap(x)}</div>
         <span class="row-dots">${whoDots(x.who, ks)}</span>
-      </div>`).join('') || empty('Nothing on the books yet.')}
-    <a class="btn ghost wide full-cal" href="#/calendar">📅 See all <span aria-hidden="true">→</span></a>`, 'coming-card', i);
+      </div>`).join('') || empty('Nothing on the books yet.')}`, 'coming-card', i);
 }
 
 function countdownCard(now, i) {

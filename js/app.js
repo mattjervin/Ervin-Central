@@ -275,7 +275,7 @@ async function boot() {
     // Whose device: the home-screen link carries ?me=<id> (avery/, evelynn/, dad/, mom/ forward there).
     const asked = new URLSearchParams(location.search).get('me');
     if (asked) meFromLink(asked);
-    store.init(kids().map((k) => k.id), cfg.site.sync, { who: () => parentNow() || 'kid', owner: () => me()?.name });
+    store.init(kids().map((k) => k.id), cfg.site.sync, { who: () => parentNow() || 'kid', owner: () => me()?.name, person: () => me()?.id });
   }
   store.subscribe(onStore);
   addEventListener('hashchange', render);

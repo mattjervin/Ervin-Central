@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { cfg, ruleDate, whatToWear, periodKey } from '../js/data.js';
+import { cfg, ruleDate, wearLine, weatherLine, feelsColor, periodKey } from '../js/data.js';
 import { applyOp, replay, houseOf } from '../js/store.js';
 import { skyKind } from '../js/scene.js';
 import { ymd } from '../js/util.js';
@@ -144,19 +144,35 @@ test('chore periods: daily by day, weekly by its Monday (counted across both hou
   assert.equal(jar(doc, 'mom'), 3);
 });
 
-test('what to wear follows the feels-like temps, rain and snow', () => {
-  const wear = (day) => whatToWear(day).map((r) => r.text);
-  assert.deepEqual(wear({ feelsHi: 84, feelsLo: 66, rain: 10, code: 1, wind: 5 }), ['T-shirt', 'Shorts or a skirt']);
-  assert.deepEqual(wear({ feelsHi: 88, feelsLo: 70, rain: 0, code: 0 }), ['T-shirt', 'Shorts or a skirt', 'Sunscreen & a hat']);
-  assert.ok(wear({ feelsHi: 68, feelsLo: 50, rain: 10, code: 2 }).includes('Light jacket — take it off later'));
-  assert.ok(wear({ feelsHi: 60, feelsLo: 52, rain: 70, code: 61 }).includes('Rain jacket'));
-  const winter = wear({ feelsHi: 25, feelsLo: 10, rain: 60, code: 73 });
-  assert.ok(winter.includes('Winter coat, hat & gloves') && winter.includes('Snow boots & snow pants') && winter.includes('Sweater or sweatshirt'));
-  assert.ok(!winter.includes('Rain jacket'));
-  // The girls run cold: an overcast 60s-to-low-70s day is pants and sleeves; the same temps in sun allow shorts.
-  assert.deepEqual(wear({ feelsHi: 74, feelsLo: 62, rain: 10, code: 3 }), ['Long sleeves', 'Pants or leggings']);
-  assert.deepEqual(wear({ feelsHi: 74, feelsLo: 62, rain: 10, code: 1 }), ['T-shirt', 'Shorts or a skirt']);
-  assert.deepEqual(wear({ feelsHi: 71, feelsLo: 62, rain: 0, code: 0 }), ['T-shirt', 'Pants or leggings']);
+test('what to wear is one plain statement that follows the feels-like temps, rain and snow', () => {
+  const day = (feelsHi, feelsLo, code = 1, rain = 0, more = {}) => ({ feelsHi, feelsLo, code, rain, wind: 5, ...more });
+  const says = (d, re) => assert.match(wearLine(d), re);
+  says(day(25, 10, 73, 60), /^It’s going to be freezing out.*winter coat.*Snow boots/);
+  assert.doesNotMatch(wearLine(day(25, 10, 73, 60)), /rain jacket/);
+  says(day(40, 30), /^It’s going to be cold out, so dress warm/);
+  says(day(50, 28), /winter coat/);
+  says(day(54, 44, 61, 70), /chilly.*Bring a rain jacket\.$/);
+  says(day(68, 40), /layers/);
+  says(day(66, 52), /cool out.*light jacket/);
+  says(day(84, 66), /^It’s going to be hot out, so dress light/);
+  says(day(95, 74, 0), /really hot.*sunscreen/);
+  // The girls run cold: overcast low 70s is pants and sleeves; the same temps in sun allow shorts.
+  says(day(74, 62, 3), /pants and long sleeves/);
+  says(day(74, 62, 1), /shorts/);
+  assert.match(wearLine(day(40, 30), true), /^Tomorrow’s going to be cold out/);
+  for (let hi = -20; hi <= 110; hi++) for (const swing of [2, 15, 30]) for (const code of [0, 3]) assert.ok(wearLine(day(hi, hi - swing, code)).startsWith('It’s going to be'), `${hi}/${hi - swing}`);
+});
+
+test('the weather is one sentence, and the feels-like color runs from dark blue to bright red', () => {
+  const d = { hi: 55, code: 3, rain: 10, wind: 5 };
+  assert.equal(weatherLine(d), 'It’s going to be cloudy today with a high of 55°.');
+  assert.equal(weatherLine({ ...d, hi: 33, rain: 40 }), 'It’s going to be cloudy today with a high of 33° and a chance of snow.');
+  assert.equal(weatherLine({ ...d, hi: 30, code: 73, rain: 90, wind: 25 }, true), 'Tomorrow’s going to be snowy and windy with a high of 30°.');
+  assert.equal(weatherLine({ ...d, code: 71, rain: 40 }), 'It’s going to be cloudy today with a high of 55° and a chance of snow.');
+  assert.doesNotMatch(wearLine({ feelsHi: 55, feelsLo: 40, code: 71, rain: 40 }), /boots/);
+  assert.equal(feelsColor(-10), feelsColor(32));
+  assert.equal(feelsColor(100), 'rgb(235, 32, 24)');
+  assert.equal(feelsColor(45), 'rgb(28, 110, 215)');
 });
 
 test('version.json matches the ?v= on app.js and app.css in index.html', async () => {

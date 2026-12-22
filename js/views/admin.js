@@ -8,6 +8,7 @@
 //   · History         — every coin entry, both houses (✕ on your own house's lines)
 //   · Who did what    — the chore log (Supabase view ervin_central.chore_log): every change with the
 //                       girl, house, date, who entered it (kid code or Dad/Mom) and which device
+//   · Who printed what — pages and drawings with whose device sent them (rpc ec_print_history)
 //   · Notifications   — this parent's phone hears when a girl asks for an OK into their house's jar
 //                       (Web Push; js/push.js, sw.js, supabase/ervin_central.sql)
 //   · This device     — the name this device writes into the log ('Kitchen iPad'), whose device it is
@@ -16,6 +17,7 @@
 
 import { cfg, kids, house, choreById, people, me as deviceOwner, setMe } from '../data.js';
 import { pushStatus, enablePush, disablePush, testPush } from '../push.js';
+import { printHistory } from '../printing.js';
 import { store, houseOf } from '../store.js';
 import { historyCard } from './coins.js';
 import { card, hero, header, avatar, coin, toast, parentNow, hasSiteTools, requireParent, lockParent, confirmSheet, empty, houseTag } from '../ui.js';
@@ -62,6 +64,9 @@ export function render() {
         ${kids().map((k) => `<button class="choice-pill" data-log="${k.id}" style="--c:${esc(k.color)}"><span class="pdot"></span>${esc(k.name)}</button>`).join('')}
       </div>
       <div id="chore-log"><p class="empty">Loading the log…</p></div>`, 'log-card')}
+    ${card(`
+      ${header('Who printed what', { color: 'var(--acc)', eyebrow: 'By whose device sent it' })}
+      <div id="print-log"><p class="empty">Loading…</p></div>`, 'log-card')}
     ${card(`
       ${header('This device', { color: 'var(--t3)' })}
       <form class="field-row" data-device-name>
@@ -212,6 +217,34 @@ function syncCard() {
 
 const WHO = { kid: 'Kid code', dad: 'Dad', mom: 'Mom' };
 
+/** "Evelynn’s iPhone", or "Kitchen iPad (Evelynn’s)" when the device's own name doesn't say whose it is. */
+function deviceLine(r) {
+  const p = people().find((x) => x.id === r.person), name = r.device_name || 'unknown device';
+  return p && !name.includes(p.name) ? `${name} (${p.name}’s)` : name;
+}
+
+const PRINT = { waiting: 'waiting', printing: 'printing now', printed: 'printed', failed: 'didn’t print', drawing: 'drawing now', ready: 'drawn', no: 'turned down' };
+
+/** The newest pages and drawings together: time · whose device · what. */
+async function fillPrints(root) {
+  const el = root.querySelector('#print-log');
+  if (!el) return;
+  try {
+    const { jobs, drawings } = await printHistory();
+    const rows = [...jobs.map((j) => ({ ...j, icon: '🖨️', what: j.title })), ...drawings.map((d) => ({ ...d, icon: '🖍️', what: d.idea }))]
+      .sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 60);
+    let day = '';
+    el.innerHTML = rows.length ? `<div class="log">${rows.map((r) => {
+      const at = new Date(r.at), p = people().find((x) => x.id === r.who);
+      const head = ymd(at) !== day ? `<div class="log-day">${esc(relDay(at))}</div>` : '';
+      day = ymd(at);
+      return `${head}<div class="log-row" style="--c:${esc(p?.color || 'var(--t4)')}">
+        <span class="log-t">${esc(clock(at))}</span>
+        <span class="log-main"><span><b>${esc(p?.name || 'Shared device')}</b> · ${r.icon} ${esc(r.what)}</span><small>${esc(PRINT[r.status] || r.status)}</small></span></div>`;
+    }).join('')}</div>` : empty('Nothing printed yet.');
+  } catch (err) { el.innerHTML = empty(`Couldn’t load this (${err.message}).`); }
+}
+
 /** The newest chore-log rows, grouped by day: time · girl · what · coins · house · entered by · device. */
 async function fillLog(root, kid = '') {
   const el = root.querySelector('#chore-log');
@@ -229,7 +262,7 @@ async function fillLog(root, kid = '') {
       return `${head}<div class="log-row" style="--c:${esc(k?.color || 'var(--t4)')}">
         <span class="log-t">${esc(clock(at))}</span>
         <span class="log-main"><span><b>${esc(k?.name || r.kid)}</b> · ${esc(r.action)}${r.item ? ` · ${esc(r.item)}` : ''}</span>
-          <small>${r.house ? houseTag(r.house) : ''} ${esc(WHO[r.entered_by] || 'Not recorded')} · ${esc(r.device_name || 'unknown device')}</small></span>
+          <small>${r.house ? houseTag(r.house) : ''} ${esc(WHO[r.entered_by] || 'Not recorded')} · ${esc(deviceLine(r))}</small></span>
         ${amt}</div>`;
     }).join('')}</div>`;
   } catch (err) {
@@ -238,7 +271,7 @@ async function fillLog(root, kid = '') {
 }
 
 export function mount(root, rerender) {
-  if (parentNow()) { fillLog(root); fillPush(root, parentNow()); }
+  if (parentNow()) { fillLog(root); fillPrints(root); fillPush(root, parentNow()); }
 
   root.addEventListener('click', async (e) => {
     const t = e.target.closest('button');

@@ -70,11 +70,16 @@ func listPrinters() ([]Printer, error) {
 }
 
 func printPage(printer, title string, p *Page) error {
-	img := image.NewGray(image.Rect(0, 0, p.W, p.H))
+	img := image.NewRGBA(image.Rect(0, 0, p.W, p.H))
 	for y := 0; y < p.H; y++ {
 		for x := 0; x < p.W; x++ {
-			if p.Bits[y*p.Stride+x>>3]&(0x80>>(x&7)) == 0 {
-				img.SetGray(x, y, color.Gray{Y: 255})
+			if p.Color {
+				b := p.Bits[y*p.Stride+x*3:]
+				img.SetRGBA(x, y, color.RGBA{b[2], b[1], b[0], 255})
+			} else if p.Bits[y*p.Stride+x>>3]&(0x80>>(x&7)) == 0 {
+				img.SetRGBA(x, y, color.RGBA{255, 255, 255, 255})
+			} else {
+				img.SetRGBA(x, y, color.RGBA{0, 0, 0, 255})
 			}
 		}
 	}

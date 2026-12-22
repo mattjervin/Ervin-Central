@@ -43,6 +43,28 @@ func TestPages(t *testing.T) {
 	}
 }
 
+func TestColorPages(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 850, 1100))
+	for i := range img.Pix {
+		img.Pix[i] = 255
+	}
+	for x := 0; x < 100; x++ {
+		img.SetRGBA(x, 0, color.RGBA{200, 30, 10, 255})
+	}
+	var b bytes.Buffer
+	png.Encode(&b, img)
+	p, err := decodePage(b.Bytes())
+	if err != nil || !p.Color || p.Stride != 2552 || p.Bits[0] != 10 || p.Bits[1] != 30 || p.Bits[2] != 200 || p.Bits[300] != 255 {
+		t.Fatalf("wrong color page: %v", err)
+	}
+	if p, _ := decodePage(letter(t, 2550, 3300)); p.Color {
+		t.Error("a black page went out in color")
+	}
+	if got := drawingPrompt("A cat.", Ask{Style: "color"}, Config{Shared: defaults()}); !strings.Contains(got, "full-color") {
+		t.Error("color asks need the color prompt")
+	}
+}
+
 func TestNamesStayHome(t *testing.T) {
 	names := []string{"Robin", "Bo", "", " Zoë "}
 	for in, want := range map[string]string{

@@ -1,4 +1,4 @@
-// Print Station's plumbing: turning a page into a black-and-white PNG, the AI drawing requests, and the
+// Print Station's plumbing: turning a page into a print-ready PNG, the AI drawing requests, and the
 // print queue. Views (views/print.js) never talk to Supabase about printing except through here.
 //
 //   idea → ec_draw → Print Center on the Windows PC (ChatGPT checks the idea and draws it) → ec_drawing → preview
@@ -8,7 +8,11 @@
 // In preview mode (cloud.js) both are pretended here: sample drawings, a pretend printer, no network.
 
 import { rpc, isPreview } from './cloud.js';
+import { me } from './data.js';
 import { uid } from './util.js';
+
+/** Whose device this is (from their link), so parents can see who printed what. Nobody is asked. */
+const who = () => me()?.id || null;
 import { W, H, DOT_COLS, DOT_ROWS, SAMPLES, dotPage } from './sheets.js';
 
 const DPI = 300;
@@ -34,37 +38,60 @@ function whiteCanvas(w = PX_W, h = PX_H) {
   return [c, ctx];
 }
 
-/** Every pixel pure black or pure white: a color laser prints it with black toner only. */
-function toBlackAndWhite(ctx, w, h) {
-  const d = ctx.getImageData(0, 0, w, h);
+/**
+ * Clean up pixels for a laser printer, in one part of the page.
+ *   black    every pixel pure black or white (coloring pages): black toner only, the sharpest lines
+ *   lines    the same, but colored lines and letters keep their color (ready-made sheets)
+ *   picture  a color picture: only nearly-white paper becomes white, so the background uses no toner
+ */
+function clean(ctx, mode, x = 0, y = 0, w = PX_W, h = PX_H) {
+  const d = ctx.getImageData(x, y, w, h);
   const p = d.data;
   for (let i = 0; i < p.length; i += 4) {
-    const v = p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114 < 150 ? 0 : 255;
-    p[i] = p[i + 1] = p[i + 2] = v;
+    const r = p[i], g = p[i + 1], b = p[i + 2], lo = Math.min(r, g, b), colored = Math.max(r, g, b) - lo > 24;
+    if (mode === 'picture') { if (lo > 240) p[i] = p[i + 1] = p[i + 2] = 255; }
+    else if (mode === 'black' || !colored) p[i] = p[i + 1] = p[i + 2] = r * 0.299 + g * 0.587 + b * 0.114 < 150 ? 0 : 255;
     p[i + 3] = 255;
   }
-  ctx.putImageData(d, 0, 0);
+  ctx.putImageData(d, x, y);
 }
 
 export const svgUrl = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
-/** A sheet's SVG → a print-ready PNG (Blob). */
-export async function sheetPng(svg) {
+/** Paint a picture as big as fits in a box, in the middle of it. */
+function fit(ctx, img, x, y, w, h) {
+  const k = Math.min(w / img.naturalWidth, h / img.naturalHeight), iw = img.naturalWidth * k, ih = img.naturalHeight * k;
+  ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
+}
+
+/** A sheet's SVG → a print-ready PNG (Blob). `picture` fills the sheet's spot: { src, slot, wide, color }. */
+export async function sheetPng(svg, picture) {
   const img = await loadImage(svgUrl(svg));
   const [c, ctx] = whiteCanvas();
   ctx.drawImage(img, 0, 0, PX_W, PX_H);
-  return finish(c, ctx);
+  clean(ctx, 'lines');
+  if (picture) {
+    const pic = await loadImage(picture.src), u = PX_W / W, { x, y, w, h } = picture.slot;
+    ctx.save();
+    ctx.scale(u, u);
+    if (picture.wide) { ctx.translate(W, 0); ctx.rotate(Math.PI / 2); } // the same turn as widePage() in sheets.js
+    fit(ctx, pic, x, y, w, h);
+    ctx.restore();
+    const box = picture.wide ? [W - y - h, x, h, w] : [x, y, w, h];
+    clean(ctx, picture.color ? 'picture' : 'black', ...box.map((v) => Math.round(v * u)));
+  }
+  return finish(c);
 }
 
-/** An AI drawing (data URL) → a print-ready PNG, as big as fits inside half-inch margins. */
-export async function drawingPng(src) {
+/** An AI drawing (data URL) → a print-ready PNG, as big as fits inside quarter-inch margins. */
+export async function drawingPng(src, color = false) {
   const img = await loadImage(src);
-  const [c, ctx] = whiteCanvas();
-  const m = DPI / 2;
-  const k = Math.min((PX_W - 2 * m) / img.naturalWidth, (PX_H - 2 * m) / img.naturalHeight);
-  const w = img.naturalWidth * k, h = img.naturalHeight * k;
-  ctx.drawImage(img, (PX_W - w) / 2, (PX_H - h) / 2, w, h);
-  return finish(c, ctx);
+  const dpi = color ? 200 : DPI; // black lines get sharpened at full size; a color picture has no more detail to show
+  const w = 8.5 * dpi, h = 11 * dpi, m = dpi / 4;
+  const [c, ctx] = whiteCanvas(w, h);
+  fit(ctx, img, m, m, w - 2 * m, h - 2 * m);
+  clean(ctx, color ? 'picture' : 'black', 0, 0, w, h);
+  return finish(c);
 }
 
 /** An AI drawing → the dot page SVG: measure how much ink falls on each dot. */
@@ -72,9 +99,7 @@ export async function drawingDots(src) {
   const img = await loadImage(src);
   const k = 8, w = DOT_COLS * k, h = DOT_ROWS * k;
   const [, ctx] = whiteCanvas(w, h);
-  const f = Math.min(w / img.naturalWidth, h / img.naturalHeight);
-  const iw = img.naturalWidth * f, ih = img.naturalHeight * f;
-  ctx.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
+  fit(ctx, img, 0, 0, w, h);
   const p = ctx.getImageData(0, 0, w, h).data;
   return dotPage((col, row) => {
     let dark = 0;
@@ -83,12 +108,23 @@ export async function drawingDots(src) {
   });
 }
 
-function finish(c, ctx) {
-  toBlackAndWhite(ctx, c.width, c.height);
-  return new Promise((resolve, reject) => c.toBlob((b) => {
-    c.width = c.height = 0; // iPhones are stingy with canvas memory
-    b ? resolve(b) : reject(new Error('Couldn’t make the page'));
-  }, 'image/png'));
+const MAX_PNG = 5.8e6; // ec_print_add takes 8,000,000 characters of base64
+
+/** Canvas → PNG. A full-color picture can be too big at 300 dots an inch; the drawing itself is only about 135. */
+async function finish(c) {
+  const png = (from) => new Promise((resolve, reject) => from.toBlob((b) => (b ? resolve(b) : reject(new Error('Couldn’t make the page'))), 'image/png'));
+  let blob = await png(c);
+  for (const dpi of [200, 150]) {
+    if (blob.size <= MAX_PNG) break;
+    if (c.width <= 8.5 * dpi) continue;
+    const [s, sctx] = whiteCanvas(8.5 * dpi, 11 * dpi);
+    sctx.imageSmoothingQuality = 'high';
+    sctx.drawImage(c, 0, 0, s.width, s.height);
+    blob = await png(s);
+    s.width = s.height = 0;
+  }
+  c.width = c.height = 0; // iPhones are stingy with canvas memory
+  return blob;
 }
 
 const toBase64 = (blob) => new Promise((resolve, reject) => {
@@ -123,10 +159,10 @@ function checked(r) {
 let fakeDrawings = {};
 
 /** Ask for a drawing; resolves its id. The id is made here, so a retry can't pay for two pictures. */
-export async function askForDrawing({ idea, style, detail }) {
+export async function askForDrawing({ idea, style, detail, shape = 'tall' }) {
   const id = uid();
-  if (isPreview()) { fakeDrawings[id] = { at: Date.now(), n: Object.keys(fakeDrawings).length }; return id; }
-  checked(await notYet('not-ready', rpc('ec_draw', { p_id: id, p_idea: idea, p_style: style, p_detail: detail })));
+  if (isPreview()) { fakeDrawings[id] = { at: Date.now(), n: Object.keys(fakeDrawings).length, color: style === 'color' }; return id; }
+  checked(await notYet('not-ready', rpc('ec_draw', { p_id: id, p_idea: idea, p_style: style, p_detail: detail, p_shape: shape, p_who: who() })));
   return id;
 }
 
@@ -134,12 +170,15 @@ export async function askForDrawing({ idea, style, detail }) {
 export async function getDrawing(id) {
   if (isPreview()) {
     const f = fakeDrawings[id];
-    return !f ? { status: 'failed' } : Date.now() - f.at < 3500 ? { status: 'drawing' } : { status: 'ready', image: svgUrl(SAMPLES[f.n % SAMPLES.length]) };
+    return !f ? { status: 'failed' } : Date.now() - f.at < 3500 ? { status: 'drawing' } : { status: 'ready', image: svgUrl(f.color ? SAMPLES[f.n % SAMPLES.length].replace('stroke="#000"', 'stroke="#7a3fc4"') : SAMPLES[f.n % SAMPLES.length]) };
   }
   const d = await rpc('ec_drawing', { p_id: id });
   if (!d) return { status: 'failed' };
   return { status: d.status, note: d.note, image: d.image ? `data:image/png;base64,${d.image}` : null };
 }
+
+/** For Parent management: the newest pages and drawings, with whose device asked. */
+export const printHistory = () => (isPreview() ? Promise.resolve({ jobs: fakeJobs.map((j) => ({ ...j, status: 'printed', who: who() })), drawings: [] }) : rpc('ec_print_history'));
 
 // ---- Print queue -------------------------------------------------------------------------------------
 
@@ -149,7 +188,7 @@ let fakeJobs = [];
 export async function sendToPrinter({ title, png }) {
   const id = uid();
   if (isPreview()) { fakeJobs.unshift({ id, title, at: Date.now() }); return id; }
-  checked(await notYet('no-printer', rpc('ec_print_add', { p_id: id, p_title: title, p_png: await toBase64(png) })));
+  checked(await notYet('no-printer', rpc('ec_print_add', { p_id: id, p_title: title, p_png: await toBase64(png), p_who: who() })));
   return id;
 }
 

@@ -31,13 +31,14 @@ type Shared struct {
 	PromptPage     string `json:"promptPage"`
 	PromptSimple   string `json:"promptSimple"`
 	PromptDetailed string `json:"promptDetailed"`
+	PromptColor    string `json:"promptColor"`
 	PromptDots     string `json:"promptDots"`
 	IdeaNotes      string `json:"ideaNotes"`
 }
 
 func defaults() Shared {
 	return Shared{KeepAwake: true, Autostart: true, Model: models[0], Quality: "medium", CheckModel: "gpt-6-luna", MonthlyCap: 10, Names: []string{},
-		PromptPage: promptPage, PromptSimple: promptSimple, PromptDetailed: promptDetailed, PromptDots: promptDots}
+		PromptPage: promptPage, PromptSimple: promptSimple, PromptDetailed: promptDetailed, PromptColor: promptColor, PromptDots: promptDots}
 }
 
 // Config is what config.json holds. The two keys are encrypted for this Windows user (DPAPI) before

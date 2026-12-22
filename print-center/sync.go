@@ -62,7 +62,7 @@ func tidy(s Shared) (Shared, error) {
 		}
 	}
 	s.Names = names
-	for _, p := range []*string{&s.PromptPage, &s.PromptSimple, &s.PromptDetailed, &s.PromptDots, &s.IdeaNotes} {
+	for _, p := range []*string{&s.PromptPage, &s.PromptSimple, &s.PromptDetailed, &s.PromptColor, &s.PromptDots, &s.IdeaNotes} {
 		*p = strings.TrimSpace(*p)
 		if len([]rune(*p)) > 2000 {
 			return s, errors.New("Keep each instruction under 2,000 letters.")

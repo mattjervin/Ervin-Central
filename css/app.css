@@ -346,17 +346,10 @@ body[data-route="today"] .tn-clock, body[data-route="today"] .tn-wx { display: n
 .wx-i { font-size: 1.1em; line-height: 1; }
 .hh-sky { font: 800 clamp(14px, 1.6vw, 18px) var(--sans); color: var(--acc-light); letter-spacing: 0.01em; }
 /* Weather pills, then what to wear, along the bottom of the banner (over the grass). */
-.hh-facts { position: relative; display: flex; flex-wrap: wrap; gap: 5px; padding: 0 22px 8px; }
-.hh-fact { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 99px; font-size: 13px; font-weight: 700; color: #e8fff1; background: rgba(3, 9, 6, 0.45); border: 1px solid rgba(255, 255, 255, 0.1); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-.hh-fact:first-child { color: var(--acc-light); }
-.hh-wear {
-  position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 22px 14px;
-  background: linear-gradient(transparent, rgba(3, 9, 6, 0.72) 45%); border-top: 1px solid rgba(var(--acc-rgb), 0.18);
-}
-.hh-wear[hidden] { display: none; }
-.hh-wear-l { display: flex; flex-direction: column; font: 700 11px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--acc-light); margin-right: 4px; }
-.hh-wear-l small { font-size: 9px; letter-spacing: 0.06em; color: var(--t3); }
-.wear-it { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 12px 4px 8px; border-radius: 99px; font-weight: 700; font-size: 14px; color: var(--t0); background: rgba(var(--acc-rgb), 0.16); border: 1px solid rgba(var(--acc-rgb), 0.35); }
+.hh-say { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 8px 22px 16px; font-size: 16.5px; line-height: 1.4; font-weight: 600; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65); background: linear-gradient(transparent, rgba(3, 9, 6, 0.6) 30%); }
+.hh-say[hidden] { display: none; }
+.hh-say p { margin: 0; }
+.wear-l { display: inline-block; padding: 1px 10px; margin-right: 3px; border-radius: 99px; font-weight: 800; color: #fff; background: var(--f); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35); text-shadow: none; }
 
 .star { fill: #e8fff1; animation: twinkle 3.2s ease-in-out infinite; animation-delay: var(--d); }
 .fly { fill: #d9f99d; filter: drop-shadow(0 0 4px #bef264); transform-box: fill-box; animation: flyfloat 5s ease-in-out infinite alternate; animation-delay: var(--d); }
@@ -811,7 +804,6 @@ input:focus { outline: none; border-color: var(--acc); box-shadow: var(--glow); 
 .lb-next { font-size: 12px; font-weight: 600; color: var(--t4); }
 .td-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; font-size: 13px; font-weight: 700; color: var(--t3); }
 .td-more:active, .td-more:hover { color: var(--acc-light); }
-.full-cal { margin-top: 4px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 /* 🗺️ Map on away events (ui.js → awayMap): a small pill, with an invisible 44px tap area around it. */
 .map-mini {
   position: relative; align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 3px 10px;
@@ -953,10 +945,7 @@ body[data-route="grandparents"] .admin-link, body[data-route="grandparents"] .si
   .home-hero { margin-top: 8px; }
   .home-hero { min-height: 157px; }
   .hh-overlay { padding: 12px 14px 6px; }
-  .hh-facts { padding: 0 14px 6px; gap: 4px; }
-  .hh-fact { font-size: 11.5px; padding: 2px 8px; }
-  .hh-wear { padding: 8px 14px 10px; gap: 5px; }
-  .wear-it { min-height: 30px; font-size: 12.5px; padding: 3px 10px 3px 6px; gap: 4px; }
+  .hh-say { padding: 4px 14px 12px; gap: 6px; font-size: 15px; }
   .hh-greet .headline { font-size: 20px; }
   .hh-temp { font-size: 18px; }
   .hh-sky { font-size: 13px; }
@@ -1139,7 +1128,10 @@ textarea::placeholder { color: var(--t4); }
 .print-btn { min-height: 58px; font-size: 19px; font-weight: 800; color: #170b2b; background: linear-gradient(120deg, #cfb0ff, var(--pr)); border-color: transparent; }
 .two-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .paper { width: 100%; max-width: 560px; margin: 0 auto; border-radius: 6px; overflow: hidden; background: #fff; box-shadow: var(--shadow); }
+.paper { position: relative; }
 .paper img { display: block; width: 100%; height: auto; }
+.paper img.slot { position: absolute; object-fit: contain; background: #fff; }
+.pic-box { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 18px; border: 1.5px solid color-mix(in srgb, var(--pr) 45%, transparent); background: color-mix(in srgb, var(--pr) 9%, var(--s1)); }
 .drawing { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 34px 6px; text-align: center; }
 .drawing b { font-size: 20px; }
 .dr-pencil { font-size: 60px; animation: scribble 1.4s ease-in-out infinite; }
@@ -1174,3 +1166,8 @@ body.beta .brand { position: relative; }
 body.beta .brand::after { content: "TEST"; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); padding: 1px 5px; border-radius: 6px; font: 800 9px var(--sans); letter-spacing: 0.04em; color: #1a1200; background: var(--amber); }
 @media (min-width: 701px) { body.beta .brand::after { left: 20px; } }
 body.beta .site-foot { display: flex; flex-direction: column; align-items: center; }
+/* iPad: Home gets the whole row (it has the most to say), Chores and Printing sit side by side under it. */
+@media (min-width: 701px) and (max-width: 1023px) {
+  .big-btns { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; align-content: start; }
+  .bb-home { grid-column: 1 / -1; min-height: 0; }
+}

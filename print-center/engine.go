@@ -10,7 +10,7 @@ import (
 )
 
 // A var so tests can build other versions. Bump it for every release.
-var version = "1.1.2"
+var version = "1.2.1"
 
 const (
 	pollGap  = 5 * time.Second

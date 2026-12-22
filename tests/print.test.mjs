@@ -65,6 +65,24 @@ test('typed text can never become markup on the page', () => {
   assert.doesNotMatch(drawSheet(SHEETS.find((s) => s.id === 'words'), { theme: 'mine', words: '<script>alert</script>' }, 1), /<script/);
 });
 
+test('ready-made sheets use color, and "Just black" has none', () => {
+  for (const s of SHEETS) for (const o of s.options) for (const [v] of o.choices) {
+    const svg = drawSheet(s, { [o.key]: v, ink: 'black' }, 7);
+    assert.doesNotMatch(svg, /#(?!000|fff)[0-9a-f]{6}/i, `${s.id} ${o.key}=${v}`);
+  }
+  for (const s of SHEETS.filter((x) => x.id !== 'silly')) assert.match(drawSheet(s, {}, 7), /#(?!000|fff)[0-9a-f]{6}/i, `${s.id} uses color`);
+});
+
+test('a described picture has a spot on the paper, empty until it is drawn', () => {
+  for (const s of SHEETS.filter((x) => x.picture)) {
+    const pick = s.options.find((o) => o.key === s.picture.key).choices.find(([v]) => s.picture.on({ [s.picture.key]: v }))[0];
+    const [pw, ph] = s.wide ? [1100, 850] : [850, 1100], { x, y, w, h } = s.picture.slot;
+    assert.ok(x >= 25 && y >= 25 && x + w <= pw - 25 && y + h <= ph - 25, s.id);
+    assert.match(drawSheet(s, { [s.picture.key]: pick }, 1), /goes here/, s.id);
+    assert.doesNotMatch(drawSheet(s, { [s.picture.key]: pick, picture: true }, 1), /goes here/, s.id);
+  }
+});
+
 test('dot pages ring the picture and leave the rest thin', () => {
   const svg = dotPage((c, r) => (c === 3 && r === 4 ? 1 : 0));
   assert.equal(svg.match(/stroke-width="3.4"/g).length, 1);

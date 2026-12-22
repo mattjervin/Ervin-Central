@@ -97,6 +97,7 @@ const PAGES = {
         <form class="words" data-form="prompts">
           ${words('promptPage', 'Every coloring page')}
           <div class="grid">${words('promptSimple', 'Added for “simple”')}${words('promptDetailed', 'Added for “detailed”')}</div>
+          ${words('promptColor', 'Full-color pictures')}
           ${words('promptDots', 'Dot pictures')}
           ${words('ideaNotes', 'Extra notes for rewording ideas', 'Optional. Example: animals should always look friendly.')}
           <div class="row">${btn('prompts', 'Save', 'ok')}<button class="btn" type="button" data-act="prompts-reset" ${busy ? 'disabled' : ''}>Back to the originals</button></div>
@@ -134,13 +135,14 @@ const PAGES = {
   },
 
   activity() {
+    const byline = (who) => (who ? `<small>${esc(cap(who))}’s device</small>` : '');
     const names = { waiting: ['Waiting', 'amber'], printing: ['Printing', 'blue'], printed: ['Printed', 'acc'], failed: ['Didn’t print', 'red'], drawing: ['Drawing', 'blue'], ready: ['Drawn', 'acc'], no: ['Turned down', 'amber'] };
     const tag = (s, failed) => `<span class="tag" style="--c:var(--${names[s]?.[1]})">${s === 'failed' && failed ? failed : names[s]?.[0]}</span>`;
     const none = `<p class="muted">${esc(S.cloud.connected ? cloudWhy || 'Nothing yet.' : 'Connect to Ervin Central to see this.')}</p>`;
-    return `${hero('What’s been <em>happening</em>', 'Nobody’s name is kept with a drawing or a page.')}
+    return `${hero('What’s been <em>happening</em>', 'Names here are whose device asked. ChatGPT never sees them.')}
     <div class="grid">
-      <section class="card"><h2>Pages</h2>${C?.jobs.length ? `<div class="list">${C.jobs.map((j) => `<div class="item"><span class="t">${esc(j.title)}${j.error ? `<small>${esc(j.error)}</small>` : ''}</span>${tag(j.status, j.error === 'Canceled' ? 'Canceled' : '')}${j.status === 'waiting' ? `<button class="btn" data-act="cancel" data-id="${esc(j.id)}">Cancel</button>` : `<time>${when(j.at)}</time>`}</div>`).join('')}</div>` : none}</section>
-      <section class="card"><h2>Drawings</h2>${C?.drawings.length ? `<div class="list">${C.drawings.map((d) => `<div class="item"><span class="t">${esc(d.idea)}${d.note ? `<small>${esc(d.note)}</small>` : ''}</span>${tag(d.status, 'Didn’t work')}${d.hasImage ? `<button class="btn" data-act="look" data-id="${esc(d.id)}" data-idea="${esc(d.idea)}">See it</button>` : `<time>${when(d.at)}</time>`}</div>`).join('')}</div>` : none}</section>
+      <section class="card"><h2>Pages</h2>${C?.jobs.length ? `<div class="list">${C.jobs.map((j) => `<div class="item"><span class="t">${esc(j.title)}${byline(j.who)}${j.error ? `<small>${esc(j.error)}</small>` : ''}</span>${tag(j.status, j.error === 'Canceled' ? 'Canceled' : '')}${j.status === 'waiting' ? `<button class="btn" data-act="cancel" data-id="${esc(j.id)}">Cancel</button>` : `<time>${when(j.at)}</time>`}</div>`).join('')}</div>` : none}</section>
+      <section class="card"><h2>Drawings</h2>${C?.drawings.length ? `<div class="list">${C.drawings.map((d) => `<div class="item"><span class="t">${esc(d.idea)}${byline(d.who)}${d.note ? `<small>${esc(d.note)}</small>` : ''}</span>${tag(d.status, 'Didn’t work')}${d.hasImage ? `<button class="btn" data-act="look" data-id="${esc(d.id)}" data-idea="${esc(d.idea)}">See it</button>` : `<time>${when(d.at)}</time>`}</div>`).join('')}</div>` : none}</section>
       <section class="card span"><h2>This PC’s log</h2><div class="log">${[...S.log].reverse().map((l) => `<div><time>${when(l.at)}</time>${esc(l.text)}</div>`).join('')}</div></section>
     </div>`;
   },
@@ -205,21 +207,23 @@ const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.onlo
 
 const testPage = () => sheet(async (g) => {
   await Promise.allSettled([document.fonts.load('800 180px Cinzel'), document.fonts.load('600 64px Inter')]);
-  g.lineWidth = 9; g.strokeRect(150, 150, 2250, 3000);
+  g.lineWidth = 9; g.strokeRect(75, 75, 2400, 3150);
   g.textAlign = 'center';
   g.font = '800 190px Cinzel, Georgia, serif'; g.fillText('Ervin Central', 1275, 760);
   g.font = '600 74px Inter, "Segoe UI", sans-serif'; g.fillText('The printer works!', 1275, 920);
   g.lineWidth = 14; g.lineJoin = 'round';
   const hex = (x, y, r) => { g.beginPath(); for (let i = 0; i < 6; i++) g.lineTo(x + r * Math.sin(i * Math.PI / 3), y - r * Math.cos(i * Math.PI / 3)); g.closePath(); g.stroke(); };
+  const HUES = ['#e0262e', '#f07c00', '#f2b200', '#12994a', '#1467d3', '#7a3fc4'];
   const s = 230; hex(1275, 1700, s);
-  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + Math.PI / 6; hex(1275 + Math.sin(a) * s * 1.732, 1700 - Math.cos(a) * s * 1.732, s); }
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + Math.PI / 6; g.strokeStyle = HUES[i]; hex(1275 + Math.sin(a) * s * 1.732, 1700 - Math.cos(a) * s * 1.732, s); }
+  g.strokeStyle = '#000';
   [2, 4, 8, 14, 22].forEach((w, i) => { g.lineWidth = w; g.beginPath(); g.moveTo(500, 2560 + i * 60); g.lineTo(2050, 2560 + i * 60); g.stroke(); });
-  g.font = '600 52px Inter, "Segoe UI", sans-serif'; g.fillText('The frame should be half an inch from every edge.', 1275, 3010);
+  g.font = '600 52px Inter, "Segoe UI", sans-serif'; g.fillText('The frame should be a quarter inch from every edge.', 1275, 3080);
 });
 
 const testDrawing = () => sheet(async (g) => {
   const img = await loadImg(`/api/test-drawing?${testAt}`);
-  const k = Math.min(2250 / img.width, 3000 / img.height), w = img.width * k, h = img.height * k;
+  const k = Math.min(2400 / img.width, 3150 / img.height), w = img.width * k, h = img.height * k;
   g.imageSmoothingQuality = 'high'; g.drawImage(img, (2550 - w) / 2, (3300 - h) / 2, w, h);
 });
 

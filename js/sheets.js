@@ -1,17 +1,25 @@
 // Print Station's printable sheets, drawn in code: each one is a letter page (8.5 × 11 in) as an SVG
-// string, 100 units to the inch, black on white. No AI, no network — they work the moment the page
+// string, 100 units to the inch, mostly black on white, with color where it helps. No AI, no network — they work the moment the page
 // opens. Pure functions (no DOM), so tests/sheets.test.mjs can check them.
 //
 // To add a sheet: write make(opts, rnd) and add it to SHEETS. `options` become choice pills,
 // `fields(opts)` the typing boxes, `ready(opts)` says what's missing before it can print, `how` the steps
-// shown on screen, `wide` a page designed sideways. `fresh: true` means every "New one" is different (it draws from `rnd`, seeded,
+// shown on screen, `wide` a page designed sideways. `picture` is a spot the AI fills from a kid's own words (print.js asks, printing.js places it). `fresh: true` means every "New one" is different (it draws from `rnd`, seeded,
 // so what's on screen is exactly what prints).
 
 import { esc } from './util.js';
 
 export const W = 850;
 export const H = 1100;
-const M = 55; // margin: more than any home printer needs
+const M = 25; // a quarter inch: about as close to the edge as home printers go
+
+// Colors are picked to print well on white. "Just black" turns them all off (black toner only).
+const HUES = { red: '#e0262e', orange: '#f07c00', yellow: '#f2b200', green: '#12994a', teal: '#0097a7', blue: '#1467d3', purple: '#7a3fc4', pink: '#e0348b' };
+const RAINBOW = Object.keys(HUES);
+let vivid = true; // set by drawSheet() for the page being drawn
+const hue = (name) => (vivid ? HUES[name] : '#000');
+const hueAt = (i) => hue(RAINBOW[((i % RAINBOW.length) + RAINBOW.length) % RAINBOW.length]);
+const tint = (color, svg) => (vivid ? `<g stroke="${color}">${svg}</g>` : svg);
 
 const FONT = "'Chalkboard SE','Comic Sans MS','Marker Felt','Trebuchet MS',Arial,sans-serif";
 
@@ -33,15 +41,20 @@ const line = (x1, y1, x2, y2, w = 3, extra = '') => `<line x1="${n(x1)}" y1="${n
 const rect = (x, y, w, h, r = 0, sw = 4) => `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${r}" stroke-width="${sw}"/>`;
 const circle = (x, y, r, sw = 3, fill = 'none') => `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r)}" stroke-width="${sw}" fill="${fill}"/>`;
 const path = (d, sw = 3) => `<path d="${d}" stroke-width="${sw}"/>`;
-const text = (x, y, s, size = 28, { anchor = 'middle', weight = 700, extra = '' } = {}) =>
-  `<text x="${n(x)}" y="${n(y)}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}" fill="#000" stroke="none" ${extra}>${esc(s)}</text>`;
+const text = (x, y, s, size = 28, { anchor = 'middle', weight = 700, extra = '', fill = '#000' } = {}) =>
+  `<text x="${n(x)}" y="${n(y)}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}" fill="${fill}" stroke="none" ${extra}>${esc(s)}</text>`;
 
 /** Wrap a page's body as a full SVG document. */
 const page = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${FONT}"><rect width="${W}" height="${H}" fill="#fff"/><g fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>`;
 
+/** Where a described picture goes. The page only keeps the spot: the view lays the picture over it on screen and
+ *  printing.js paints it in for paper, because Safari can drop a picture inside an SVG picture. */
+const photo = ({ x, y, w, h }, made) => (made ? '' : `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="14" stroke-width="2.5" stroke-dasharray="10 9"/>`
+  + text(x + w / 2, y + h / 2, 'Your picture', n(Math.min(26, w / 9)), { weight: 400 }) + text(x + w / 2, y + h / 2 + Math.min(32, w / 7), 'goes here', n(Math.min(26, w / 9)), { weight: 400 }));
+
 /** The title across the top. Returns [svg, y where the page starts]. */
-function heading(title) {
-  return [text(M, 98, title, 40, { anchor: 'start' }), 130];
+function heading(title, color = 'blue') {
+  return [text(M, 64, title, 42, { anchor: 'start', fill: hue(color) }), 92];
 }
 
 // ---- Comic -------------------------------------------------------------------------------------
@@ -57,15 +70,15 @@ const COMIC = {
 function comic({ layout = 'six', bubbles = 'yes' }, rnd) {
   const gap = 18;
   const rows = COMIC[layout] || COMIC.six;
-  let out = text(M, 88, 'Title', 22, { anchor: 'start', weight: 400 }) + line(M + 62, 92, W - M, 92, 3);
-  const top = 118, h = (H - M - top - gap * (rows.length - 1)) / rows.length;
+  let out = text(M, 54, 'Title', 22, { anchor: 'start', weight: 400 }) + line(M + 62, 58, W - M, 58, 3);
+  const top = 80, h = (H - M - top - gap * (rows.length - 1)) / rows.length;
   rows.forEach((row, r) => {
     const sum = row.reduce((a, b) => a + b, 0);
     let x = M;
     const y = top + r * (h + gap);
     row.forEach((part, c) => {
       const w = ((W - 2 * M - gap * (row.length - 1)) * part) / sum;
-      out += rect(x, y, w, h, 6, 6);
+      out += tint(hueAt(r * 3 + c * 2 + 4), rect(x, y, w, h, 6, 6));
       if (bubbles === 'yes') out += bubble(x, y, w, h, (r + c) % 3, rnd);
       x += w + gap;
     });
@@ -90,25 +103,25 @@ function bubble(x, y, w, h, kind, rnd) {
 
 function ticTacToe({ size = 'six' }) {
   const [cols, rows] = { six: [2, 3], twelve: [3, 4] }[size] || [2, 3];
-  const [head, top] = heading('Tic-Tac-Toe');
-  let out = head + text(W - M, 98, 'X wins ____   O wins ____', 22, { anchor: 'end', weight: 400 });
+  const [head, top] = heading('Tic-Tac-Toe', 'purple');
+  let out = head + text(W - M, 64, 'X wins ____   O wins ____', 22, { anchor: 'end', weight: 400 });
   const cw = (W - 2 * M) / cols, ch = (H - M - top) / rows;
   const s = Math.min(cw, ch) * 0.8;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x = M + c * cw + (cw - s) / 2, y = top + r * ch + (ch - s) / 2, k = s / 3;
     const sw = size === 'twelve' ? 5 : 7;
-    for (const i of [1, 2]) out += line(x + i * k, y, x + i * k, y + s, sw) + line(x, y + i * k, x + s, y + i * k, sw);
+    out += tint(hueAt(r * cols + c), [1, 2].map((i) => line(x + i * k, y, x + i * k, y + s, sw) + line(x, y + i * k, x + s, y + i * k, sw)).join(''));
   }
   return page(out);
 }
 
 function dotsAndBoxes({ size = 'medium' }) {
   const step = { big: 92, medium: 66, small: 46 }[size] || 66;
-  const [head, top] = heading('Dots & Boxes');
+  const [head, top] = heading('Dots & Boxes', 'pink');
   const cols = Math.floor((W - 2 * M) / step), rows = Math.floor((H - top - 130) / step);
   const x0 = (W - cols * step) / 2, y0 = top + 18;
   let out = head;
-  for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) out += circle(x0 + c * step, y0 + r * step, 5.5, 0, '#000');
+  for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) out += circle(x0 + c * step, y0 + r * step, 5.5, 0, hueAt(r + c));
   out += text(W / 2, H - 78, 'Take turns drawing one line. Finish a box, put your letter in it and go again!', 19, { weight: 400 })
     + text(W / 2, H - 42, 'Player 1 ______________   boxes ____        Player 2 ______________   boxes ____', 19, { weight: 400 });
   return page(out);
@@ -199,7 +212,7 @@ function circleMaze(rings, cx, cy, R, sw) {
 
 /** Honeycomb: six-sided cells in a big six-sided shape. */
 function honeycombMaze(R, cx, cy, sw) {
-  const a = Math.min(740 / (3 * R + 2), 800 / ((2 * R + 1) * Math.sqrt(3)));
+  const a = Math.min(800 / (3 * R + 2), 870 / ((2 * R + 1) * Math.sqrt(3)));
   const spots = [];
   for (let q = -R; q <= R; q++) for (let r = Math.max(-R, -q - R); r <= Math.min(R, -q + R); r++) spots.push([q, r]);
   const id = new Map(spots.map(([q, r], i) => [`${q},${r}`, i]));
@@ -220,29 +233,31 @@ function honeycombMaze(R, cx, cy, sw) {
 
 /** The maze itself, before drawing: tests solve these. */
 export function buildMaze(shape, level, rnd) {
-  const L = LEVEL[level] ?? 1, cx = W / 2, cy = 580;
+  const L = LEVEL[level] ?? 1, cx = W / 2, cy = 590;
   let m;
-  if (shape === 'circle') m = circleMaze([5, 9, 13, 18][L], cx, cy, 365, [6, 5, 4, 3][L]);
+  if (shape === 'circle') m = circleMaze([5, 9, 13, 18][L], cx, cy, 395, [6, 5, 4, 3][L]);
   else if (shape === 'honeycomb') m = honeycombMaze([4, 7, 11, 15][L], cx, cy, [6, 5, 4, 3][L]);
   else if (INSIDE[shape] && shape !== 'square') {
-    const cols = [15, 23, 33, 45][L], s = 740 / cols;
-    m = gridMaze(shape, cols, cols, s, cx - 370, cy - 370, [6, 5, 4, 3][L]);
+    const cols = [15, 23, 33, 45][L], s = 800 / cols;
+    m = gridMaze(shape, cols, cols, s, cx - 400, cy - 400, [6, 5, 4, 3][L]);
   } else {
     const cols = [9, 15, 25, 36][L], s = (W - 2 * M) / cols;
-    m = gridMaze('square', cols, Math.floor(870 / s), s, M, 172, [6, 6, 4, 3][L]);
+    m = gridMaze('square', cols, Math.floor(895 / s), s, M, 138, [6, 6, 4, 3][L]);
   }
   return { ...m, open: carve(m.cells, m.start[0], rnd) };
 }
 
 function maze({ shape = 'square', level = 'medium' }, rnd) {
   const { cells, open, start, finish, middle } = buildMaze(shape, level, rnd);
-  let out = heading('Maze')[0];
+  const color = RAINBOW[Math.floor(rnd() * RAINBOW.length)];
+  let out = '';
   cells.forEach((cell, i) => {
     for (const [to, wall] of cell.next) if (i < to && !open.has(`${i}-${to}`)) out += wall;
     for (const [side, wall] of Object.entries(cell.edge)) if (!(i === start[0] && side === String(start[1])) && !(i === finish[0] && side === String(finish[1]))) out += wall;
   });
-  out += text(Math.max(start[2], M + 36), start[3] - 12, 'START', 20);
-  out += middle ? star(finish[2], finish[3], middle * 0.55) : text(Math.min(finish[2], W - M - 40), finish[3] + 28, 'FINISH', 20);
+  out = heading('Maze', color)[0] + tint(hue(color === 'yellow' ? 'orange' : color), out);
+  out += text(Math.max(start[2], M + 36), start[3] - 12, 'START', 20, { fill: hue('green') });
+  out += middle ? tint(hue('red'), star(finish[2], finish[3], middle * 0.55)) : text(Math.min(finish[2], W - M - 40), finish[3] + 26, 'FINISH', 20, { fill: hue('red') });
   return page(out);
 }
 
@@ -319,25 +334,26 @@ function wordSearch({ theme = 'surprise', level = 'easy', way = 'straight', word
   const t = WORDS[theme] ? theme : names[Math.floor(rnd() * names.length)];
   const list = mine.length ? mine : pickWords(t, lv.words, lv.size, rnd);
   const { size, grid } = buildWordSearch(list, rnd, DIRS[way] || DIRS.straight, lv.size);
-  const [head, top] = heading(mine.length ? 'Word Search' : `${THEMES.find(([id]) => id === t)[1]} Word Search`);
-  const box = 700, s = box / size, x0 = (W - box) / 2;
-  let out = head + rect(x0 - 8, top, box + 16, box + 8, 14, 4);
+  const color = names.indexOf(t) + (mine.length ? 3 : 0);
+  const [head, top] = heading(mine.length ? 'Word Search' : `${THEMES.find(([id]) => id === t)[1]} Word Search`, RAINBOW[color % RAINBOW.length]);
+  const box = 750, s = box / size, x0 = (W - box) / 2;
+  let out = head + tint(hueAt(color), rect(x0 - 8, top, box + 16, box + 8, 14, 5));
   grid.forEach((row, r) => row.forEach((l, c) => { out += text(x0 + (c + 0.5) * s, top + 4 + (r + 0.72) * s, l, n(s * 0.62), { extra: 'font-family="Menlo,Consolas,Courier New,monospace"' }); }));
-  list.forEach((w, i) => { out += text(x0 + 6 + (i % 3) * (box / 3), top + box + 52 + Math.floor(i / 3) * 38, `☐ ${w}`, 23, { anchor: 'start', weight: 400 }); });
+  list.forEach((w, i) => { out += text(x0 + 6 + (i % 3) * (box / 3), top + box + 48 + Math.floor(i / 3) * 37, `☐ ${w}`, 23, { anchor: 'start', weight: 400, fill: hueAt(i) === HUES.yellow ? hue('orange') : hueAt(i) }); });
   return page(out);
 }
 
 // ---- Coloring without AI -----------------------------------------------------------------------
 
 function mandala({ petals = '8' }, rnd) {
-  const k = Number(petals) || 8, cx = W / 2, cy = 560;
-  const [head] = heading('Mandala');
+  const k = Number(petals) || 8, cx = W / 2, cy = 590;
+  const [head] = heading('Mandala', 'purple');
   const at = (r, a) => [cx + r * Math.sin(a), cy - r * Math.cos(a)];
-  const R = [44, 105, 175, 245, 310, 365];
-  let out = head + circle(cx, cy, R[0], 4) + circle(cx, cy, R[0] * 0.5, 3);
+  const R = [48, 115, 191, 267, 338, 398], first = Math.floor(rnd() * RAINBOW.length);
+  let all = head + tint(hueAt(first), circle(cx, cy, R[0], 4) + circle(cx, cy, R[0] * 0.5, 3));
   for (let i = 1; i < R.length; i++) {
     const r0 = R[i - 1], r1 = R[i], count = i < 2 ? k : k * 2, kind = Math.floor(rnd() * 4), turn = rnd() < 0.5 ? 0.5 : 0;
-    out += circle(cx, cy, r1, 4);
+    let out = circle(cx, cy, r1, 4);
     for (let j = 0; j < count; j++) {
       const a = ((j + turn) * 2 * Math.PI) / count, half = Math.PI / count;
       const [x0, y0] = at(r0, a), [x1, y1] = at(r1, a), mid = (r0 + r1) / 2;
@@ -347,8 +363,9 @@ function mandala({ petals = '8' }, rnd) {
       else if (kind === 2) { const [px, py] = at(mid, a); const rr = Math.min((r1 - r0) * 0.38, mid * half * 0.8); out += circle(px, py, rr) + circle(px, py, rr * 0.45); }
       else { const [ax, ay] = at(r1, a - half), [bx, by] = at(r1, a + half); out += path(`M${n(ax)} ${n(ay)}Q${n(x0)} ${n(y0)} ${n(bx)} ${n(by)}`) + line(x0, y0, x1, y1); }
     }
+    all += tint(hueAt(first + i * 3), out);
   }
-  return page(out);
+  return page(all);
 }
 
 // ---- Crafts ------------------------------------------------------------------------------------
@@ -358,11 +375,11 @@ const FORTUNES = ['A fun surprise is coming!', 'Give someone a big hug today', '
 /** Cootie catcher. In units of a quarter page side, centre (0,0): corner squares are the outside flaps
  *  (colors), the triangles beside them hold the numbers, and the middle square holds the fortunes. */
 function fortuneTeller({ fill = 'ready' }) {
-  const S = 740, u = S / 4, cx = W / 2, cy = 165 + S / 2;
+  const S = 800, u = S / 4, cx = W / 2, cy = 100 + S / 2;
   const P = (x, y) => [cx + x * u, cy + y * u];
   const seg = (a, b, w = 2, dash = '') => line(...P(...a), ...P(...b), w, dash);
   const fold = 'stroke-dasharray="8 7"';
-  const [head] = heading('Fortune Teller');
+  const [head] = heading('Fortune Teller', 'purple');
   let out = head + rect(cx - S / 2, cy - S / 2, S, S, 0, 5);
   out += seg([-2, 0], [0, -2], 2, fold) + seg([0, -2], [2, 0], 2, fold) + seg([2, 0], [0, 2], 2, fold) + seg([0, 2], [-2, 0], 2, fold);
   for (const s of [-1, 1]) out += seg([s, -2], [s, 2], 2, fold) + seg([-2, s], [2, s], 2, fold);
@@ -372,10 +389,11 @@ function fortuneTeller({ fill = 'ready' }) {
     out += `<g transform="rotate(${q * 90} ${cx} ${cy})">`;
     // The bottom side, turned four times.
     const [sx, sy] = P(1.5, 1.5);
-    out += circle(sx, sy, u * 0.3) + text(sx, sy + 6, 'color', 17, { weight: 400 });
+    const flap = ['red', 'blue', 'green', 'orange'][q];
+    out += vivid ? circle(sx, sy, u * 0.3, 0, hue(flap)) + text(sx, sy + 7, flap, 21, { fill: '#fff' }) : circle(sx, sy, u * 0.3) + text(sx, sy + 6, 'color', 17, { weight: 400 });
     for (const side of [-1, 1]) {
       const [nx, ny] = P(side * 0.68, 1.72);
-      out += text(nx, ny + 12, num, 38);
+      out += text(nx, ny + 12, num, 38, { fill: hueAt(num - 1) });
       const [fx, fy] = P(side * 0.37, 0.77);
       const words = fill === 'ready' ? wrap(FORTUNES[num - 1], 12) : [];
       words.forEach((l, i) => { out += text(fx, fy + i * 15 - (words.length - 2) * 8, l, 12.5, { weight: 400 }); });
@@ -384,7 +402,7 @@ function fortuneTeller({ fill = 'ready' }) {
     out += '</g>';
   }
   const how = ['1. Cut out the square. Put the drawing face down and fold all 4 corners to the middle.', '2. Flip it over. Fold the 4 new corners to the middle.', '3. Fold it in half both ways, then slide your fingers under the 4 color flaps.'];
-  how.forEach((l, i) => { out += text(M, 965 + i * 32, l, 18.5, { anchor: 'start', weight: 400 }); });
+  how.forEach((l, i) => { out += text(M, 945 + i * 34, l, 18.5, { anchor: 'start', weight: 400 }); });
   return page(out);
 }
 
@@ -402,20 +420,20 @@ const star = (x, y, s) => path(`M${Array.from({ length: 10 }, (_, i) => { const 
 const flower = (x, y, s) => Array.from({ length: 6 }, (_, i) => circle(x + s * 0.62 * Math.sin((i * Math.PI) / 3), y - s * 0.62 * Math.cos((i * Math.PI) / 3), s * 0.36)).join('') + circle(x, y, s * 0.3, 3, '#fff');
 
 function bookmarks(_, rnd) {
-  const [head] = heading('Bookmarks');
-  const w = 165, gap = 26, top = 135, h = 880, x0 = (W - (w * 4 + gap * 3)) / 2;
+  const [head] = heading('Bookmarks', 'teal');
+  const w = 182, gap = 24, top = 96, h = 970, x0 = (W - (w * 4 + gap * 3)) / 2;
   const shapes = [heart, star, flower];
-  let out = head + text(W - M, 98, 'Color, cut out, read!', 22, { anchor: 'end', weight: 400 });
+  let out = head + text(W - M, 64, 'Color, cut out, read!', 22, { anchor: 'end', weight: 400 });
   for (let b = 0; b < 4; b++) {
     const x = x0 + b * (w + gap), first = Math.floor(rnd() * 3);
-    out += rect(x, top, w, h, 16, 4) + circle(x + w / 2, top + 34, 11);
+    out += tint(hueAt([0, 3, 5, 7][b]), rect(x, top, w, h, 16, 4)) + circle(x + w / 2, top + 34, 11);
     if (b === 3) { // one to design herself
       out += rect(x + 14, top + 62, w - 28, h - 150, 10, 2) + text(x + w / 2, top + h - 52, 'design', 20, { weight: 400 }) + text(x + w / 2, top + h - 28, 'your own', 20, { weight: 400 });
       continue;
     }
     for (let i = 0; i < 8; i++) {
-      const y = top + 108 + i * 98, s = 30 + rnd() * 12, dx = (rnd() - 0.5) * 34;
-      out += shapes[(first + i + (rnd() < 0.3 ? 1 : 0)) % 3](x + w / 2 + dx, y, s) + circle(x + 26 + rnd() * 10, y + 46, 5) + circle(x + w - 30 + rnd() * 8, y + 40, 6);
+      const y = top + 112 + i * 108, s = 30 + rnd() * 12, dx = (rnd() - 0.5) * 34;
+      out += tint(hueAt(b * 2 + i), shapes[(first + i + (rnd() < 0.3 ? 1 : 0)) % 3](x + w / 2 + dx, y, s)) + circle(x + 26 + rnd() * 10, y + 46, 5) + circle(x + w - 30 + rnd() * 8, y + 40, 6);
     }
   }
   return page(out);
@@ -423,14 +441,16 @@ function bookmarks(_, rnd) {
 
 // ---- Paper -------------------------------------------------------------------------------------
 
-function storyPaper({ kind = 'picture', lines = 'big' }) {
+const STORY_PIC = { x: M, y: 98, w: W - 2 * M, h: 430 };
+function storyPaper({ kind = 'picture', lines = 'big', picture }) {
   const [head, top] = heading('My Story');
   const step = lines === 'big' ? 74 : 44;
   let out = head, y = top + 6;
-  if (kind === 'picture') { out += rect(M, y, W - 2 * M, 400, 14, 4); y += 400; }
+  if (kind === 'picture') { out += tint(hue('orange'), rect(M, y, W - 2 * M, 400, 14, 4)); y += 400; }
+  if (kind === 'ai') { out += photo(STORY_PIC, picture); y += STORY_PIC.h; }
   for (y += step; y <= H - M; y += step) {
-    out += line(M, y, W - M, y, 2.5);
-    if (lines === 'big') out += line(M, y - 25, W - M, y - 25, 1.5, 'stroke-dasharray="9 9"') + line(M, y - 50, W - M, y - 50, 1.5);
+    out += tint(hue('blue'), line(M, y, W - M, y, 2.5));
+    if (lines === 'big') out += tint(hue('pink'), line(M, y - 25, W - M, y - 25, 1.5, 'stroke-dasharray="9 9"')) + tint(hue('blue'), line(M, y - 50, W - M, y - 50, 1.5));
   }
   return page(out);
 }
@@ -442,7 +462,7 @@ function weekPlan() {
   const out = [...days, 'I can’t wait for…'].map((d, i) => {
     const x = M + (i % 2) * (w + gap), y = top + Math.floor(i / 2) * (h + gap);
     const rules = i < 7 ? [1, 2, 3, 4].map((r) => line(x + 18, y + 48 + r * 36, x + w - 18, y + 48 + r * 36, 1.5)).join('') : '';
-    return rect(x, y, w, h, 14, 4) + text(x + 18, y + 38, d, 26, { anchor: 'start' }) + rules;
+    return tint(hueAt(i), rect(x, y, w, h, 14, 4)) + text(x + 18, y + 38, d, 26, { anchor: 'start', fill: hueAt(i) }) + rules;
   }).join('');
   return page(head + out);
 }
@@ -473,7 +493,7 @@ function fitText(s, w, h, big, small = 14) {
 }
 
 /** Hollow letters to color in. */
-const bubbleText = (x, y, s, size) => `<text x="${n(x)}" y="${n(y)}" font-size="${size}" font-weight="700" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="${n(Math.max(2.5, size / 18))}">${esc(s)}</text>`;
+const bubbleText = (x, y, s, size) => `<text x="${n(x)}" y="${n(y)}" font-size="${size}" font-weight="700" text-anchor="middle" fill="#fff" stroke-width="${n(Math.max(2.5, size / 18))}">${esc(s)}</text>`;
 
 // ---- Silly story -------------------------------------------------------------------------------
 // {kind} is a word to ask for; {=2} repeats the 2nd one. Avoid "a {…}", so "an" is never needed.
@@ -499,7 +519,7 @@ const missing = (o) => storyFields(o).filter((f) => !String(o[f.key] || '').trim
 function sillyStory(o) {
   const story = STORIES[o.story] ? o.story : 'school', [title, body] = STORIES[story], kinds = storyKinds(story);
   const paper = o.how === 'paper';
-  let [out, y] = heading(paper ? 'Silly Story' : title);
+  let [out, y] = heading(paper ? 'Silly Story' : title, 'purple');
   const left = missing({ ...o, story });
   if (left.length) { // no peeking: the story stays hidden until every word is in
     out = heading('Silly Story')[0] + bubbleText(W / 2, 330, left.length === 1 ? '1 word to go!' : `${left.length} words to go!`, 76) + text(W / 2, 400, 'Your story shows up here when they’re all in.', 26, { weight: 400 });
@@ -507,7 +527,7 @@ function sillyStory(o) {
     return page(out);
   }
   if (paper) {
-    out += text(W - M, 98, 'Ask a friend for these words first', 22, { anchor: 'end', weight: 400 });
+    out += text(W - M, 64, 'Ask a friend for these words first', 22, { anchor: 'end', weight: 400 });
     kinds.forEach((k, i) => {
       const x = M + (i % 2) * 380, yy = y + 40 + Math.floor(i / 2) * 50;
       const label = `${i + 1}. ${ASK[k][0]}`;
@@ -541,12 +561,13 @@ function sillyStory(o) {
   let size = paper ? 21 : 26, lines = flow(size); // long words: a little smaller, so it always fits
   while (size > 14 && y + lines.length * size * 1.78 > H - M - 10) lines = flow(--size);
   const step = size * 1.78;
+  let tone = 0;
   for (const l of lines) {
     y += step;
-    out += `<text x="${M}" y="${n(y)}" font-size="${size}" text-anchor="start" fill="#000" stroke="none">${l.map((c) => c.map((p) => (p.fill !== undefined ? `<tspan ${paper ? '' : 'font-weight="700" text-decoration="underline"'}>${esc(p.fill)}</tspan>` : esc(p.word))).join('')).join(' ')}</text>`;
+    out += `<text x="${M}" y="${n(y)}" font-size="${size}" text-anchor="start" fill="#000" stroke="none">${l.map((c) => c.map((p) => (p.fill !== undefined ? `<tspan ${paper ? '' : `font-weight="700" text-decoration="underline" fill="${hueAt(tone++) === HUES.yellow ? hue('orange') : hueAt(tone - 1)}"`}>${esc(p.fill)}</tspan>` : esc(p.word))).join('')).join(' ')}</text>`;
   }
   y += 34;
-  if (H - M - y > 130) out += text(M, y + 14, 'Draw the silliest part:', 22, { anchor: 'start', weight: 400 }) + rect(M, y + 30, W - 2 * M, H - M - y - 30, 14, 4);
+  if (H - M - y > 130) out += text(M, y + 14, 'Draw the silliest part:', 22, { anchor: 'start', weight: 400 }) + tint(hue('orange'), rect(M, y + 30, W - 2 * M, H - M - y - 30, 14, 4));
   return page(out);
 }
 
@@ -594,7 +615,7 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** Exactly `count` numbered dots around a picture, and where each number goes: { dots: [[x, y]], labels, size }. */
 export function connectDots(id, count, rnd) {
-  const s = 7.2, x0 = (W - 100 * s) / 2, y0 = 210, flip = rnd() < 0.5;
+  const s = 7.4, x0 = (W - 100 * s) / 2, y0 = 190, flip = rnd() < 0.5;
   const pieces = flatten(OUTLINES[id][1]).map((p) => p.map(([x, y]) => [x0 + (flip ? 100 - x : x) * s, y0 + y * s]));
   const len = pieces.map((p) => p.slice(1).reduce((t, b, i) => t + dist(p[i], b), 0));
   // Every piece gets one dot (where it starts); the rest go wherever the gaps are widest.
@@ -633,10 +654,11 @@ function dotToDot({ picture = 'surprise', count = '40' }, rnd) {
   const pick = all[Math.floor(rnd() * all.length)];
   const id = OUTLINES[picture] ? picture : pick;
   const { dots, labels, size, flip, s, x0, y0 } = connectDots(id, Number(count) || 40, rnd);
-  let out = heading(OUTLINES[picture] ? OUTLINES[id][0] : 'What Could It Be?')[0] + text(M, 134, 'Start at 1 and go in order. Then join the last dot back to 1.', 21, { anchor: 'start', weight: 400 });
+  let out = heading(OUTLINES[picture] ? OUTLINES[id][0] : 'What Could It Be?')[0] + text(M, 98, 'Start at 1 and go in order. Then join the last dot back to 1.', 21, { anchor: 'start', weight: 400 });
   out += `<g transform="translate(${flip ? x0 + 100 * s : x0} ${y0}) scale(${flip ? -s : s} ${s})" stroke-width="0.6">${OUTLINES[id][2]}</g>`;
-  dots.forEach(([x, y], i) => { out += circle(x, y, count === '100' ? 3.6 : 5, 0, '#000') + text(labels[i].x, labels[i].y + size * 0.36, i + 1, size, { weight: i ? 400 : 700 }); });
-  out += circle(dots[0][0], dots[0][1], 9, 2);
+  const tone = (i) => hue(['red', 'orange', 'green', 'teal', 'blue', 'purple', 'pink'][Math.floor(i / 10) % 7]); // each ten its own color
+  dots.forEach(([x, y], i) => { out += circle(x, y, count === '100' ? 3.6 : 5, 0, tone(i)) + text(labels[i].x, labels[i].y + size * 0.36, i + 1, size, { weight: i ? 400 : 700, fill: tone(i) }); });
+  out += tint(hue('red'), circle(dots[0][0], dots[0][1], 9, 2));
   return page(out);
 }
 
@@ -660,21 +682,30 @@ const CARDS = {
   well: { label: 'Get well', front: ['Get Well', 'Soon!'], say: 'Feel better soon! I am thinking about you.', art: (x, y) =>
     Array.from({ length: 12 }, (_, i) => { const a = (i * Math.PI) / 6, p = (r, t) => `${n(x + r * Math.sin(t))} ${n(y + 5 - r * Math.cos(t))}`; return path(`M${p(80, a - 0.17)}L${p(118, a)}L${p(80, a + 0.17)}Z`, 4); }).join('')
     + circle(x, y + 5, 70, 4) + circle(x - 24, y - 10, 7, 0, '#000') + circle(x + 24, y - 10, 7, 0, '#000') + path(`M${x - 32} ${y + 22}Q${x} ${y + 58} ${x + 32} ${y + 22}`, 4) },
+  any: { label: 'Just because', front: ['Hi', 'There!'], say: 'I made this just for you.', art: (x, y) => flower(x, y + 6, 92) + heart(x - 104, y - 70, 22) + star(x + 104, y - 70, 24) + star(x - 104, y + 82, 24) + heart(x + 104, y + 82, 22) },
   yay: { label: 'Congrats', front: ['You', 'Did It!'], say: 'Congratulations! I am so proud of you.', art: (x, y) => balloon(x - 72, y - 30, 40) + balloon(x + 72, y - 30, 40) + balloon(x, y - 52, 46) + star(x, y - 50, 26) + heart(x - 72, y - 30, 16) + heart(x + 72, y - 30, 16) + star(x, y + 78, 36) },
 };
 
-function foldCard({ kind = 'birthday', inside = 'mine', message = '' }, rnd) {
+const CARD_PIC = { x: 455, y: 648, w: 365, h: 422 };
+
+function foldCard({ kind = 'birthday', front = 'ours', words = '', inside = 'mine', message = '', picture }, rnd) {
   const c = CARDS[kind] || CARDS.birthday, cx = 630;
   const tick = 'stroke-dasharray="7 7"';
   let out = line(20, 550, 60, 550, 1.5, tick) + line(W - 60, 550, W - 20, 550, 1.5, tick) + line(425, 20, 425, 60, 1.5, tick) + line(425, H - 60, 425, H - 20, 1.5, tick);
   // Front
   const big = (s) => Math.min(66, Math.floor((62 * 310) / textW(s, 62)));
-  out += rect(462, 588, 336, 460, 18, 3) + bubbleText(cx, 660, c.front[0], big(c.front[0])) + bubbleText(cx, 1010, c.front[1], big(c.front[1])) + c.art(cx, 812);
-  // Little shapes in the corners of the front, new each time
-  const bits = [heart, star, flower];
-  for (const [x, y] of [[492, 696], [768, 696], [492, 926], [768, 926]]) out += bits[Math.floor(rnd() * 3)](x, y, 13 + rnd() * 5);
+  const first = Math.floor(rnd() * RAINBOW.length);
+  if (front === 'ai') {
+    const { size, lines } = fitText(words.trim() || c.front.join(' '), 330, 62, 44, 18);
+    out += lines.slice(0, 2).map((l, i, all) => text(637, 612 + size * 0.35 + (i - (all.length - 1) / 2) * size * 1.15, l, size, { fill: hueAt(first === 2 ? 4 : first) })).join('') + photo(CARD_PIC, picture);
+  } else {
+    out += tint(hueAt(first), rect(450, 575, 375, 500, 18, 4)) + tint(hueAt(first + 3), bubbleText(cx, 660, c.front[0], big(c.front[0])) + bubbleText(cx, 1010, c.front[1], big(c.front[1]))) + tint(hueAt(first + 5), c.art(cx, 812));
+    // Little shapes in the corners of the front, new each time
+    const bits = [heart, star, flower];
+    [[492, 696], [768, 696], [492, 926], [768, 926]].forEach(([x, y], i) => { out += tint(hueAt(first + i), bits[Math.floor(rnd() * 3)](x, y, 13 + rnd() * 5)); });
+  }
   // Back
-  out += heart(212, 985, 16) + text(212, 1030, 'Handmade for you', 15, { weight: 400 });
+  out += tint(hue('red'), heart(212, 985, 16)) + text(212, 1030, 'Handmade for you', 15, { weight: 400 });
   // Inside, upside down so it reads the right way once folded
   let msg = '';
   if (inside === 'lines') msg = Array.from({ length: 7 }, (_, i) => line(-140, -130 + i * 44, 140, -130 + i * 44, 2)).join('');
@@ -682,7 +713,7 @@ function foldCard({ kind = 'birthday', inside = 'mine', message = '' }, rnd) {
     const { size, lines } = fitText(message.trim() || c.say, 285, 330, 34);
     msg = lines.map((l, i) => text(0, (i - (lines.length - 1) / 2) * size * 1.3 + size * 0.35, l, size, { weight: 400 })).join('');
   }
-  out += `<g transform="translate(220 285) rotate(180)">${msg}${heart(0, 200, 14)}${heart(0, -205, 14)}</g>`;
+  out += `<g transform="translate(220 285) rotate(180)">${msg}${tint(hue('pink'), heart(0, 200, 14) + heart(0, -205, 14))}</g>`;
   return page(out);
 }
 
@@ -703,24 +734,26 @@ const BOOKS = {
   blank: { cover: 'My Book', pages: ['', '', '', '', '', ''] },
 };
 
-function miniBook({ kind = 'story', title = '' }) {
-  const b = BOOKS[kind] || BOOKS.story, pw = H / 4, ph = W / 2, w = pw - 60, h = ph - 64;
+const COVER_PIC = { x: 1.5 * (H / 4) - 97, y: W * 0.75 - 40, w: 194, h: 218 };
+function miniBook({ kind = 'story', title = '', cover = 'mine', picture }) {
+  const b = BOOKS[kind] || BOOKS.story, pw = H / 4, ph = W / 2, w = pw - 50, h = ph - 50;
   const fold = 'stroke-dasharray="4 8"';
   // One little page, drawn around its own middle.
   const little = (no) => {
     const l = -w / 2, t = -h / 2;
     if (no === 1) {
       const { size, lines } = fitText(title.trim() || b.cover, w - 24, 116, 42, 16);
-      return rect(l, t, w, h, 14, 4) + lines.map((s, i) => bubbleText(0, t + 22 + size + i * size * 1.2, s, size)).join('') + rect(l + 16, t + 160, w - 32, h - 176, 10, 2.5);
+      return tint(hue('purple'), rect(l, t, w, h, 14, 4)) + tint(hue('pink'), lines.map((s, i) => bubbleText(0, t + 12 + size + i * size * 1.2, s, size)).join('')) + (cover === 'ai' ? '' : tint(hue('teal'), rect(l + 16, t + 148, w - 32, h - 164, 10, 2.5)));
     }
-    if (no === 8) return bubbleText(0, -40, 'The End', 44) + [-2, -1, 0, 1, 2].map((i) => star(i * 38, 40, 16)).join('') + text(0, 92, 'Color the stars to rate it!', 14, { weight: 400 });
-    const foot = text(0, h / 2 + 8, no, 15, { weight: 400 });
+    if (no === 8) return tint(hue('blue'), bubbleText(0, -40, 'The End', 44)) + tint(hue('orange'), [-2, -1, 0, 1, 2].map((i) => star(i * 38, 40, 16)).join('')) + text(0, 92, 'Color the stars to rate it!', 14, { weight: 400 });
+    const foot = text(0, h / 2 - 1, no, 15, { weight: 400 });
     if (kind === 'blank') return foot;
-    if (kind === 'comic') return rect(l, t, w, h / 2 - 16, 4, 4) + rect(l, 0, w, h / 2 - 16, 4, 4) + foot;
-    return rect(l, t, w, 178, 10, 3) + text(l, t + 212, b.pages[no - 2], 18, { anchor: 'start' }) + [0, 1, 2, 3].map((i) => line(l, t + 246 + i * 32, l + w, t + 246 + i * 32, 1.8)).join('') + foot;
+    if (kind === 'comic') return tint(hueAt(no), rect(l, t, w, h / 2 - 16, 4, 4)) + tint(hueAt(no + 3), rect(l, 0, w, h / 2 - 16, 4, 4)) + foot;
+    return tint(hueAt(no), rect(l, t, w, 178, 10, 3)) + text(l, t + 212, b.pages[no - 2], 18, { anchor: 'start', fill: hueAt(no) === HUES.yellow ? hue('orange') : hueAt(no) }) + [0, 1, 2, 3].map((i) => line(l, t + 246 + i * 32, l + w, t + 246 + i * 32, 1.8)).join('') + foot;
   };
   let out = '';
   BOOK.forEach((row, r) => row.forEach((no, c) => { out += `<g transform="translate(${n((c + 0.5) * pw)} ${n((r + 0.5) * ph)})${r ? '' : ' rotate(180)'}">${little(no)}</g>`; }));
+  if (cover === 'ai') out += photo(COVER_PIC, picture);
   for (const c of [1, 2, 3]) out += line(c * pw, 24, c * pw, W - 24, 1, fold);
   out += line(24, ph, pw, ph, 1, fold) + line(3 * pw, ph, H - 24, ph, 1, fold) + line(pw, ph, 3 * pw, ph, 4, 'stroke-dasharray="16 10"');
   out += `<rect x="${H / 2 - 38}" y="${ph - 11}" width="76" height="22" fill="#fff" stroke="none"/>` + text(H / 2, ph + 6, 'cut here', 16);
@@ -754,30 +787,40 @@ export const SHEETS = [
     ready: (o) => (missing(o).length ? 'Fill in all the words first ✏️' : ''), options: [
       { key: 'story', label: 'Story', def: 'school', choices: [['school', 'School'], ['dragon', 'Pet dragon'], ['pizza', 'Pizza'], ['space', 'Space'], ['sleepover', 'Sleepover'], ['hero', 'Superhero'], ['party', 'Birthday'], ['zoo', 'Zoo']] },
       { key: 'how', label: 'Fill in the words', def: 'screen', choices: [['screen', 'Here'], ['paper', 'On paper, with a friend']] }] },
-  { id: 'card', icon: '💌', title: 'Card', blurb: 'Fold it, color it, give it', group: 'Make & write', make: foldCard, fresh: true,
-    fields: (o) => (o.inside === 'mine' ? [{ key: 'message', label: 'Your message (or leave it for ours)', hint: CARDS[o.kind].say, max: 160, long: true }] : []),
+  { id: 'card', icon: '💌', title: 'Card', blurb: 'Describe the front, fold it, give it', group: 'Make & write', make: foldCard, fresh: true,
+    picture: { key: 'front', on: (o) => o.front === 'ai', shape: 'tall', slot: CARD_PIC, label: 'What’s on the front?', hint: 'A puppy holding a giant cupcake', ideas: ['A puppy holding a giant cupcake', 'A bear giving a big hug', 'A dragon with balloons', 'A garden full of butterflies'] },
+    fields: (o) => [...(o.front === 'ai' ? [{ key: 'words', label: 'Words on the front (or leave it for ours)', hint: CARDS[o.kind].front.join(' '), max: 40 }] : []), ...(o.inside === 'mine' ? [{ key: 'message', label: 'Your message (or leave it for ours)', hint: CARDS[o.kind].say, max: 160, long: true }] : [])],
     how: ['Fold the top half back, behind the page.', 'Fold it in half again, like a book, with the picture on the front.'], options: [
       { key: 'kind', label: 'What’s it for?', def: 'birthday', choices: Object.entries(CARDS).map(([id, c]) => [id, c.label]) },
+      { key: 'front', label: 'Front', def: 'ours', choices: [['ours', 'Our picture'], ['ai', '✨ Describe your own']] },
       { key: 'inside', label: 'Inside', def: 'mine', choices: [['mine', 'Type a message'], ['lines', 'Lines to write on']] }] },
   { id: 'book', icon: '📖', title: 'Mini book', blurb: 'One page folds into 8', group: 'Make & write', make: miniBook, wide: true,
+    picture: { key: 'cover', on: (o) => o.cover === 'ai', shape: 'tall', slot: COVER_PIC, label: 'What’s on the cover?', hint: 'A sock flying over a city at night', ideas: ['A fox detective', 'A pirate ship at sunset', 'Two best friends in a treehouse'] },
     fields: () => [{ key: 'title', label: 'Title (if you want one)', hint: 'The Lost Sock', max: 40 }],
     how: ['Fold it into 8 boxes along the dotted lines, then open it flat.', 'Fold it in half the short way and cut the thick dashed line in the middle.', 'Open it, then fold it in half the long way with the pages on the outside.', 'Push the two ends together so the middle pops open, then wrap the pages around so the cover is in front.'], options: [
-      { key: 'kind', label: 'Kind of book', def: 'story', choices: [['story', 'Story'], ['facts', 'Fact book'], ['comic', 'Comic'], ['blank', 'Blank pages']] }] },
+      { key: 'kind', label: 'Kind of book', def: 'story', choices: [['story', 'Story'], ['facts', 'Fact book'], ['comic', 'Comic'], ['blank', 'Blank pages']] },
+      { key: 'cover', label: 'Cover picture', def: 'mine', choices: [['mine', 'I’ll draw it'], ['ai', '✨ Describe it']] }] },
   { id: 'fortune', icon: '🔮', title: 'Fortune teller', blurb: 'Cut, fold and ask it', group: 'Make & write', make: fortuneTeller, options: [
     { key: 'fill', label: 'Fortunes', def: 'ready', choices: [['ready', 'Filled in'], ['blank', 'Write my own']] }] },
   { id: 'bookmarks', icon: '🔖', title: 'Bookmarks', blurb: 'Four to color and cut out', group: 'Make & write', make: bookmarks, fresh: true, options: [] },
-  { id: 'story', icon: '📝', title: 'Story paper', blurb: 'Lines, with room for a picture', group: 'Make & write', make: storyPaper, options: [
-    { key: 'kind', label: 'Page', def: 'picture', choices: [['picture', 'Picture + lines'], ['lines', 'Just lines']] },
+  { id: 'story', icon: '📝', title: 'Story paper', blurb: 'Lines, with room for a picture', group: 'Make & write', make: storyPaper,
+    picture: { key: 'kind', on: (o) => o.kind === 'ai', shape: 'wide', slot: STORY_PIC, label: 'What’s your story about?', hint: 'A penguin who wants to fly', ideas: ['A penguin who wants to fly', 'A haunted ice cream truck', 'A lost robot in the woods'] }, options: [
+    { key: 'kind', label: 'Page', def: 'picture', choices: [['picture', 'Picture + lines'], ['ai', '✨ Describe the picture'], ['lines', 'Just lines']] },
     { key: 'lines', label: 'Lines', def: 'big', choices: [['big', 'Big'], ['small', 'Small']] }] },
   { id: 'week', icon: '🗓️', title: 'My week', blurb: 'Plan all seven days', group: 'Make & write', make: weekPlan, options: [] },
 ];
+
+const INK = { key: 'ink', label: 'Ink', def: 'color', choices: [['color', '🌈 Colorful'], ['black', 'Just black']] };
+for (const s of SHEETS) s.options.push(INK);
 
 export const sheetById = (id) => SHEETS.find((s) => s.id === id);
 
 /** Draw a sheet as SVG text. The same options and seed always give the same page. */
 export function drawSheet(sheet, opts = {}, seed = 1) {
   const full = Object.fromEntries(sheet.options.map((o) => [o.key, o.def]));
-  return sheet.make({ ...full, ...opts }, seeded(seed));
+  const o = { ...full, ...opts };
+  vivid = o.ink !== 'black';
+  try { return sheet.make(o, seeded(seed)); } finally { vivid = true; }
 }
 
 /** What to show on screen: the same page, except a sideways one is shown the right way up. */
@@ -791,13 +834,13 @@ export const previewSheet = (sheet, svg) => (sheet.wide ? svg.replaceAll(`viewBo
 export const DOT_COLS = 44;
 export const DOT_ROWS = 54;
 export function dotPage(ink) {
-  const s = (W - 2 * M) / DOT_COLS, top = 90;
+  const s = (W - 2 * M) / DOT_COLS, top = 84;
   let out = '';
   for (let r = 0; r < DOT_ROWS; r++) for (let c = 0; c < DOT_COLS; c++) {
     const on = ink(c, r) > 0.2;
     out += circle(M + (c + 0.5) * s, top + (r + 0.5) * s, s * (on ? 0.36 : 0.32), on ? 3.4 : 0.8);
   }
-  return page(out + text(W / 2, 66, 'Color the thick circles to find the picture!', 24, { weight: 400 }));
+  return page(out + text(W / 2, 58, 'Color the thick circles to find the picture!', 24, { weight: 400 }));
 }
 
 /** Two built-in line drawings, used only by preview mode in place of the AI. */

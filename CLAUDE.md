@@ -34,24 +34,29 @@ nav. The site is used on phones ~95% of the time — check every layout at phone
 
 The front door (`#/home`, `js/views/landing.js`; also the logo) is three big buttons that match the phone's
 three tabs (Matt, 2026-12-22): **Home** (`#/today`, `js/views/home.js`, the family board), Chores, Printing.
-The Home button sums up the board (weather, tonight, next 3 things); Chores shows coin totals, not what's left.
+The Home button sums up the board (weather, tonight, what's still on today — nothing past today; Matt, 2026-12-22); Chores shows coin totals, not what's left.
 Saved home-screen apps open `#/home`, so keep that address. Computers (≥1024px, `.desk-tab`) also get
 Calendar, School and Grandparents tabs, plus ⚙︎ Parent management left of ↻ (on phones ⚙︎ shows only while a
 parent is unlocked). Phones show the sync dot only when there's a problem. On phones School is reached from
 each girl's Today column, the calendar from Coming Up. Parent management is in the footer. The board keeps
-Today, Tonight, Coming Up (5, then See all), Chores progress and Countdowns open; Tomorrow and the 4-day
+Today, Tonight, Coming Up (5, after today; its View button opens the calendar), Chores progress and Countdowns open; Tomorrow and the 4-day
 forecast are fold-down buttons (foldCard in coins.js).
 
-Print Station (`#/print`, `js/views/print.js`): AI drawings (`#/print/draw`, coloring page or dot picture) and
+Print Station (`#/print`, `js/views/print.js`): "Color anything" AI drawings (`#/print/draw`: coloring page, full
+color or dot picture), sheets with a spot for a described picture (card front, mini book cover, story paper —
+`picture` in `js/sheets.js`, same drawing helper) and
 ready-made sheets drawn in code (`js/sheets.js` — add one to `SHEETS`; pure functions, seeded so the screen
-and the paper match). `js/printing.js` turns any page into a pure black/white letter PNG on the phone and
-queues it; the Windows PC only prints finished PNGs, so new sheets never touch it.
+and the paper match). `js/printing.js` turns any page into a letter PNG on the phone (¼" margins; the printer
+is color: ready-made sheets use color to spare black toner, each has a "Just black" choice, coloring pages stay pure
+black/white and print with black toner only) and queues it; the Windows PC only prints finished PNGs, so new sheets never touch it.
 The PC runs Print Center (`print-center/`, Go, standard library only, built on the Mac with `build.sh`;
 read its README; settings and wording change from here with `node scripts/printer.mjs set …`, new versions go
 out with `node scripts/print-center-release.mjs` and install themselves — never ask Matt to reinstall): it prints, has ChatGPT check each idea and draw it (one OpenAI key, kept encrypted on that
 PC, never in Supabase), and is Matt's admin window, with nothing facing the kids. Names listed there are
 swapped for "a kid" before an idea goes out. Server side: `supabase/print_station.sql`; the PC is set up
-with a parent code and its key (`printers`) opens only Print Station's tables. No kids' names on Print Station: don't ask for, show or store who printed something (Matt, 2026-12-21). Status, limits and go-live steps: `docs/coloring-pages.md`.
+with a parent code and its key (`printers`) opens only Print Station's tables. Nobody is asked who they are on Print Station,
+but each page and drawing quietly keeps whose device sent it (`who` = `me()`, from the person's link; Matt, 2026-12-22,
+replacing his no-names rule of 12-21) for Parent management → Who printed what; it never goes to ChatGPT. Status, limits and go-live steps: `docs/coloring-pages.md`.
 
 Test copies: for a big change Matt wants to try before the girls see it, work on a branch and run
 `node scripts/publish-beta.mjs`. It publishes that copy at `…/Ervin-Central/beta/` with the real data, touches
@@ -83,11 +88,15 @@ girls' games, shows, birthdays and their own birthday parties for the next year,
 the link-preview tags); the Share button sends that, built by `shareUrl()` — never from
 `location.href.split('?')`, which drops the #fragment after a `?r=` refresh.
 
+The banner on Home says the weather and what to wear as two plain statements, not bubbles (Matt, 2026-12-22):
+`weatherLine()` / `wearLine()` in data.js, wording in `data/wear.json`; the "What to wear" label is colored by the
+feels-like high (dark blue ≤32° → bright red ≥80°, `feelsColor()`).
+
 Whose device: each person has a home-screen link — `…/Ervin-Central/avery/`,
 `/evelynn/`, `/dad/`, `/mom/` — that forwards to `?me=<id>`; `index.html` then picks
 `manifest.<id>.webmanifest` (its `start_url` keeps `?me=`), so the saved app always opens as that
 person (`me()` / `meFromLink()` in data.js, stored per device in localStorage; applied only once the
-device is a family device). A girl's device opens Chores on her list, Home and Today greet her and
+device is a family device). A girl's device opens Chores on her list, Home and Today greet her (a parent's device greets the parent) and
 Today puts her column first, and the device's default log name is "Evelynn’s iPhone". It's a starting point,
 not a lock: the other girl's tab still works, and Parent management → This device changes it (sticks
 until a different person's link is opened). These links say whose device it is; the device key is

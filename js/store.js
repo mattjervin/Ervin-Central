@@ -48,6 +48,7 @@ let sent = read(SENT_KEY) || [];
 let docs = {};
 const device = read(DEVICE_KEY) || (() => { const d = uid(); write(DEVICE_KEY, d); return d; })();
 let actor = () => 'kid';                    // who's entering changes: 'kid', or the unlocked parent ('dad' | 'mom')
+let ownerId = () => null;                   // the same person's id, logged with every change (ops.person)
 let owner = () => null;                     // whose device this is ('Evelynn', 'Dad'…), for its default name
 
 /** A guess until a parent names this device in Parent management: "Evelynn’s iPhone", or "iPhone f8cj" on a shared one. */
@@ -204,7 +205,7 @@ function rebuildView() {
 
 function mutate(bin, op) {
   // Who and where, for the chore log (ops.entered_by / ops.device_name → view ervin_central.chore_log).
-  outbox.push({ op_id: uid(), bin, op, by: actor(), name: store.deviceName });
+  outbox.push({ op_id: uid(), bin, op, by: actor(), name: store.deviceName, me: ownerId() });
   apply(docs[bin], op);
   saveLocal();
   notify('local');
@@ -225,7 +226,7 @@ async function fetchRows(after) {
 }
 
 async function postOps(batch) {
-  await rpc('ec_add_ops', { p_device: device, p_ops: batch.map((o) => ({ op_id: o.op_id, bin: o.bin, op: o.op, entered_by: o.by || null, device_name: o.name || null })) });
+  await rpc('ec_add_ops', { p_device: device, p_ops: batch.map((o) => ({ op_id: o.op_id, bin: o.bin, op: o.op, entered_by: o.by || null, device_name: o.name || null, person: o.me || null })) });
 }
 
 /**
@@ -339,12 +340,13 @@ export const store = {
   /**
    * Call once config is loaded. `cloud` = { url, key, schema } from data/site.json → sync. `who` returns
    * who's entering changes right now ('kid', or the unlocked parent's house id) for the chore log;
-   * `owner` names whose device this is, for the device's default name.
+   * `owner` names whose device this is, for the device's default name; `person` is that person's id.
    */
-  init(ids, cloud, { who, owner: ownerName } = {}) {
+  init(ids, cloud, { who, owner: ownerName, person: personId } = {}) {
     kidIds = ids;
     if (who) actor = who;
     if (ownerName) owner = ownerName;
+    if (personId) ownerId = personId;
     conf = cloud?.url && cloud?.key ? { url: cloud.url.replace(/\/$/, ''), key: cloud.key, schema: cloud.schema || 'public' } : null;
     remote = read(CACHE_KEY) || { docs: {}, lastSeq: 0, recent: [] };
     for (const k of ids) remote.docs[k] ||= blankKid(k);

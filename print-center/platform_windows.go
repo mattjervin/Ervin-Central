@@ -364,7 +364,11 @@ const (
 )
 
 // pageSettings asks the driver for its settings with ours on top: letter, upright, one copy, black, one side.
-func pageSettings(printer string) ([]uint64, error) {
+func pageSettings(printer string, inColor bool) ([]uint64, error) {
+	ink := int16(1) // black toner only
+	if inColor {
+		ink = 2
+	}
 	name := w(printer)
 	var h uintptr
 	if r, _, err := winspool.NewProc("OpenPrinterW").Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&h)), 0); r == 0 {
@@ -382,7 +386,7 @@ func pageSettings(printer string) ([]uint64, error) {
 	}
 	b := unsafe.Pointer(&dm[0])
 	*(*uint32)(unsafe.Add(b, dmFields)) |= 0x1 | 0x2 | 0x100 | 0x800 | 0x1000
-	for off, v := range map[int]int16{dmOrientation: 1, dmPaper: 1, dmCopies: 1, dmColor: 1, dmDuplex: 1} {
+	for off, v := range map[int]int16{dmOrientation: 1, dmPaper: 1, dmCopies: 1, dmColor: ink, dmDuplex: 1} {
 		*(*int16)(unsafe.Add(b, off)) = v
 	}
 	if r, _, _ := props.Call(0, h, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&dm[0])), uintptr(unsafe.Pointer(&dm[0])), 2|8); int32(r) < 0 {
@@ -412,7 +416,7 @@ var _ [48]byte = [unsafe.Sizeof(bitmapInfo{})]byte{}
 func printPage(printer, title string, p *Page) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	dm, err := pageSettings(printer)
+	dm, err := pageSettings(printer, p.Color)
 	if err != nil {
 		return err
 	}
@@ -443,6 +447,9 @@ func printPage(printer, title string, p *Page) error {
 	}
 	gdi32.NewProc("SetStretchBltMode").Call(dc, 3) // sharp dots, no blending
 	bi := bitmapInfo{size: 40, width: int32(p.W), height: -int32(p.H), planes: 1, bits: 1, used: 2, colors: [2]uint32{0xFFFFFF, 0}}
+	if p.Color {
+		bi.bits, bi.used = 24, 0
+	}
 	r, _, _ := gdi32.NewProc("StretchDIBits").Call(dc,
 		uintptr(-offX), uintptr(-offY), uintptr(fullW), uintptr(fullH),
 		0, 0, uintptr(p.W), uintptr(p.H), uintptr(unsafe.Pointer(&p.Bits[0])), uintptr(unsafe.Pointer(&bi)), 0, 0x00CC0020)

@@ -1,12 +1,12 @@
 // The front door (`#/home`, also the logo): three big buttons that match the phone's three tabs — Home (the
-// family board, home.js), Chores and Printing. Home sums up the board (weather, tonight, the next few things),
+// family board, home.js), Chores and Printing. Home sums up the board (weather, tonight, what's on today),
 // Chores shows each girl's coin total. It keeps the `#/home` address so
 // every app already saved to a phone opens here.
 
-import { cfg, choreKids, itemsOn, myKid, sleepOn, weather, lastWeather } from '../data.js';
+import { cfg, choreKids, itemsOn, me, myKid, sleepOn, weather, lastWeather } from '../data.js';
 import { avatar, coin } from '../ui.js';
 import { store } from '../store.js';
-import { esc, greeting, clock, addDays, relDay, DOW, MONTH } from '../util.js';
+import { esc, greeting, clock, DOW, MONTH } from '../util.js';
 
 export const title = 'Home';
 
@@ -18,25 +18,13 @@ const ART = {
 
 const row = (icon, text, when = '') => `<span class="bb-row"><i>${esc(icon)}</i><span>${esc(text)}</span>${when ? `<em>${esc(when)}</em>` : ''}</span>`;
 
-/** The next few things on the calendar, each once (a week-long one doesn't fill the list). */
-function comingUp(now, max = 3) {
-  const out = [];
-  for (let d = 0; d < 30 && out.length < max; d++) {
-    const day = addDays(now, d);
-    for (const x of itemsOn(day)) {
-      if (x.kind === 'school' || x.schoolDays || !(x.allDay || x.end > now) || out.some((o) => o.title === x.title)) continue;
-      out.push({ title: x.title, icon: x.icon, when: `${relDay(day, now)}${x.allDay ? '' : ` ${clock(x.start)}`}` });
-      if (out.length === max) break;
-    }
-  }
-  return out;
-}
-
-function homeRows(now) {
+/** What's still to come today: tonight's house, then today's calendar. Nothing past today (Matt, 2026-12-22). */
+function homeRows(now, max = 4) {
   const tonight = sleepOn(now);
-  const next = comingUp(now);
+  const today = itemsOn(now).filter((x, i, all) => x.kind !== 'school' && !x.schoolDays && (x.allDay || x.end > now) && all.findIndex((o) => o.title === x.title) === i);
   return (tonight ? row(tonight.icon, `Tonight at ${tonight.label}`) : '')
-    + (next.map((x) => row(x.icon, x.title, x.when)).join('') || row('📅', 'See what’s coming up'));
+    + (today.slice(0, max).map((x) => row(x.icon, x.title, x.allDay ? '' : x.start <= now ? 'Now' : clock(x.start))).join('') || row('📅', 'Nothing else today'))
+    + (today.length > max ? row('', `and ${today.length - max} more`) : '');
 }
 
 const wxHtml = (w) => (w ? `<b>${esc(w.now.icon)} ${esc(w.now.temp)}°</b>${w.days?.[0] ? `<small>${esc(w.days[0].hi)}° / ${esc(w.days[0].lo)}°</small>` : ''}` : '');
@@ -57,7 +45,7 @@ export function render() {
   return `<div class="landing">
     <header class="ld-hero anim-fade-up">
       <div class="eyebrow">${esc(`${DOW[now.getDay()]} · ${MONTH[now.getMonth()].slice(0, 3)} ${now.getDate()}`)}</div>
-      <h1 class="headline">${esc(greeting(now))}, <em>${esc(mine ? mine.name : `${cfg.family.family}s`)}</em></h1>
+      <h1 class="headline">${esc(greeting(now))}, <em>${esc(me()?.name || `${cfg.family.family}s`)}</em></h1>
     </header>
     <div class="big-btns">
       ${big('home', '#/today', 'Home', homeRows(now), 0, `<span class="bb-wx" id="ld-wx">${wxHtml(lastWeather())}</span>`)}

@@ -6,13 +6,13 @@
 //   node scripts/printer.mjs off                  # lost or stolen PC: turn its key off
 // Settings: draws, prints (a day, whole family), printer, pausePrint, pauseDraw, keepAwake, autostart, model,
 // quality (low|medium|high), checkModel, monthlyCap (dollars), names, promptPage, promptSimple,
-// promptDetailed, promptDots, ideaNotes. The ChatGPT key is only ever typed in on the PC.
+// promptDetailed, promptColor, promptDots, ideaNotes. The ChatGPT key is only ever typed in on the PC.
 
 import { readFile } from 'node:fs/promises';
 import { adminToken, rpc } from './admin.mjs';
 
 const KINDS = { printer: 'string', pausePrint: 'boolean', pauseDraw: 'boolean', keepAwake: 'boolean', autostart: 'boolean', model: 'string', quality: 'string',
-  checkModel: 'string', monthlyCap: 'number', names: 'object', promptPage: 'string', promptSimple: 'string', promptDetailed: 'string', promptDots: 'string', ideaNotes: 'string' };
+  checkModel: 'string', monthlyCap: 'number', names: 'object', promptPage: 'string', promptSimple: 'string', promptDetailed: 'string', promptColor: 'string', promptDots: 'string', ideaNotes: 'string' };
 
 /** key=value words → { patch, draws, prints }, refusing anything the PC wouldn't understand. */
 export async function parseSettings(words) {
@@ -68,7 +68,7 @@ async function run([what, ...words]) {
   }
   console.log(`\nLimits: ${limits.draws_per_day} drawings, ${limits.prints_per_day} pages a day\nSettings that aren’t the defaults: ${JSON.stringify(settings.data, null, 2)}`);
   console.log('\nDrawings'); for (const d of drawings) console.log(`  ${when(d.created_at)}  ${d.status.padEnd(8)} ${d.idea}`);
-  console.log('\nPrinted'); for (const j of jobs) console.log(`  ${when(j.created_at)}  ${j.status.padEnd(8)} ${j.title}${j.error ? ` (${j.error})` : ''}`);
+  console.log('\nPrinted'); for (const j of jobs) console.log(`  ${when(j.created_at)}  ${j.status.padEnd(8)} ${(j.who || '-').padEnd(8)} ${j.title}${j.error ? ` (${j.error})` : ''}`);
   if (pc?.status) { console.log('\nIts log'); for (const l of pc.status.log) console.log(`  ${when(l.at)}  ${l.text}`); }
 }
 

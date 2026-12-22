@@ -22,14 +22,21 @@ create table if not exists ervin_central.drawings (
   id         text primary key,              -- minted on the phone, so a retry never pays twice
   idea       text not null,                 -- what was typed
   prompt     text,                          -- what was sent to the image model
-  style      text not null check (style in ('page', 'dots')),
+  style      text not null check (style in ('page', 'color', 'dots')),
   detail     text not null check (detail in ('simple', 'detailed')),
+  shape      text not null default 'tall' check (shape in ('tall', 'wide')),
   status     text not null default 'drawing' check (status in ('drawing', 'ready', 'no', 'failed')),
   note       text,                          -- a kid-friendly reason when the answer is no
   image      bytea,                         -- cleared after 30 days
   created_at timestamptz not null default now(),
   started_at timestamptz                    -- when the PC took it; empty = still waiting
 );
+-- 2026-12-22: full-color pictures, and wide ones (story paper). For a table made before that:
+alter table ervin_central.drawings add column if not exists shape text not null default 'tall' check (shape in ('tall', 'wide'));
+alter table ervin_central.drawings drop constraint if exists drawings_style_check;
+alter table ervin_central.drawings add constraint drawings_style_check check (style in ('page', 'color', 'dots'));
+-- 2026-12-22: whose device asked (their home-screen link; js/data.js me()). Nobody is asked, and the PC never gets it with a drawing.
+alter table ervin_central.drawings add column if not exists who text;
 create table if not exists ervin_central.print_jobs (
   id         text primary key,
   title      text not null,
@@ -40,6 +47,7 @@ create table if not exists ervin_central.print_jobs (
   started_at timestamptz,
   done_at    timestamptz
 );
+alter table ervin_central.print_jobs add column if not exists who text;
 create index if not exists print_jobs_waiting on ervin_central.print_jobs (created_at) where status = 'waiting';
 create table if not exists ervin_central.printers (
   key_hash text primary key, name text, created_at timestamptz not null default now(), last_seen timestamptz, revoked_at timestamptz,
@@ -69,7 +77,9 @@ begin
 end $$;
 
 -- ---- Drawings (phones) ----
-create or replace function ervin_central.ec_draw(p_key text, p_id text, p_idea text, p_style text default 'page', p_detail text default 'simple') returns jsonb
+drop function if exists ervin_central.ec_draw(text, text, text, text, text); -- before shape
+drop function if exists ervin_central.ec_draw(text, text, text, text, text, text); -- before who
+create or replace function ervin_central.ec_draw(p_key text, p_id text, p_idea text, p_style text default 'page', p_detail text default 'simple', p_shape text default 'tall', p_who text default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   pc   ervin_central.printers;
@@ -88,7 +98,7 @@ begin
      >= ervin_central.print_setting('draws_per_day')::int then
     return jsonb_build_object('ok', false, 'error', 'draw-limit');
   end if;
-  insert into ervin_central.drawings (id, idea, style, detail) values (p_id, idea, p_style, p_detail);
+  insert into ervin_central.drawings (id, idea, style, detail, shape, who) values (p_id, idea, p_style, p_detail, p_shape, left(nullif(p_who, ''), 20));
   update ervin_central.drawings set image = null where image is not null and created_at < now() - interval '30 days';
   return jsonb_build_object('ok', true);
 end $$;
@@ -104,7 +114,8 @@ begin
 end $$;
 
 -- ---- Print queue (phones) ----
-create or replace function ervin_central.ec_print_add(p_key text, p_id text, p_title text, p_png text) returns jsonb
+drop function if exists ervin_central.ec_print_add(text, text, text, text); -- before who
+create or replace function ervin_central.ec_print_add(p_key text, p_id text, p_title text, p_png text, p_who text default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare png bytea;
 begin
@@ -118,7 +129,7 @@ begin
      >= ervin_central.print_setting('prints_per_day')::int then
     return jsonb_build_object('ok', false, 'error', 'print-limit');
   end if;
-  insert into ervin_central.print_jobs (id, title, png) values (p_id, left(coalesce(nullif(p_title, ''), 'Page'), 80), png);
+  insert into ervin_central.print_jobs (id, title, png, who) values (p_id, left(coalesce(nullif(p_title, ''), 'Page'), 80), png, left(nullif(p_who, ''), 20));
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -130,6 +141,18 @@ begin
     'online', exists (select 1 from ervin_central.printers p where p.revoked_at is null and p.can_print and p.last_seen > now() - interval '2 minutes'),
     'jobs', (select coalesce(jsonb_agg(jsonb_build_object('id', j.id, 'title', j.title, 'status', j.status, 'at', j.created_at) order by j.created_at desc), '[]')
       from (select * from ervin_central.print_jobs where created_at > now() - interval '1 day' or status = 'waiting' order by created_at desc limit 6) j));
+end $$;
+
+-- Parent management → Who printed what.
+create or replace function ervin_central.ec_print_history(p_key text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform ervin_central.require_key(p_key);
+  return jsonb_build_object(
+    'jobs', (select coalesce(jsonb_agg(jsonb_build_object('title', j.title, 'status', j.status, 'who', j.who, 'at', j.created_at)), '[]')
+      from (select * from ervin_central.print_jobs order by created_at desc limit 60) j),
+    'drawings', (select coalesce(jsonb_agg(jsonb_build_object('idea', d.idea, 'status', d.status, 'who', d.who, 'at', d.created_at)), '[]')
+      from (select * from ervin_central.drawings order by created_at desc limit 60) d));
 end $$;
 
 -- ---- Print Center, the Windows PC ----
@@ -196,7 +219,7 @@ begin
      returning * into j;
   end if;
   return jsonb_build_object(
-    'draw', case when d.id is not null then jsonb_build_object('id', d.id, 'idea', d.idea, 'style', d.style, 'detail', d.detail) end,
+    'draw', case when d.id is not null then jsonb_build_object('id', d.id, 'idea', d.idea, 'style', d.style, 'detail', d.detail, 'shape', d.shape) end,
     'page', case when j.id is not null then jsonb_build_object('id', j.id, 'title', j.title, 'png', replace(encode(j.png, 'base64'), E'\n', '')) end);
 end $$;
 
@@ -233,9 +256,9 @@ begin
       'draws', (select count(*) from ervin_central.drawings d where d.created_at >= ervin_central.today_start() and d.status <> 'failed'),
       'prints', (select count(*) from ervin_central.print_jobs j where j.created_at >= ervin_central.today_start() and j.status <> 'failed')),
     'drawings', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'idea', d.idea, 'style', d.style, 'status', d.status, 'note', d.note,
-        'hasImage', d.image is not null, 'at', d.created_at) order by d.created_at desc), '[]')
+        'hasImage', d.image is not null, 'who', d.who, 'at', d.created_at) order by d.created_at desc), '[]')
       from (select * from ervin_central.drawings order by created_at desc limit 40) d),
-    'jobs', (select coalesce(jsonb_agg(jsonb_build_object('id', j.id, 'title', j.title, 'status', j.status, 'error', j.error, 'at', j.created_at) order by j.created_at desc), '[]')
+    'jobs', (select coalesce(jsonb_agg(jsonb_build_object('id', j.id, 'title', j.title, 'status', j.status, 'error', j.error, 'who', j.who, 'at', j.created_at) order by j.created_at desc), '[]')
       from (select * from ervin_central.print_jobs order by (status = 'waiting') desc, created_at desc limit 40) j));
 end $$;
 
@@ -294,8 +317,8 @@ do $$ declare f text; begin
   foreach f in array array['print_setting(text)', 'today_start()', 'require_printer(text)'] loop
     execute format('revoke execute on function ervin_central.%s from public, anon, authenticated', f);
   end loop;
-  foreach f in array array['ec_draw(text, text, text, text, text)', 'ec_drawing(text, text)',
-    'ec_print_add(text, text, text, text)', 'ec_print_queue(text)', 'ec_printer_enroll(text, text, text)',
+  foreach f in array array['ec_draw(text, text, text, text, text, text, text)', 'ec_drawing(text, text)',
+    'ec_print_add(text, text, text, text, text)', 'ec_print_queue(text)', 'ec_print_history(text)', 'ec_printer_enroll(text, text, text)',
     'ec_printer_next(text, boolean, boolean, boolean, boolean, text)', 'ec_printer_done(text, text, boolean, text)',
     'ec_printer_drawn(text, text, text, text, text, text)', 'ec_printer_admin(text)', 'ec_printer_image(text, text)',
     'ec_printer_limits(text, int, int)', 'ec_printer_cancel(text, text)', 'ec_printer_leave(text)',

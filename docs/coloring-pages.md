@@ -11,6 +11,10 @@ Where the code differs from the plan below, the code wins: finished PNGs go thro
 its key is stored with Windows DPAPI; the drawing is made by Print Center on the PC, not in Supabase,
 so drawings need the PC awake; the image model is `gpt-image-2.6-flare`.
 
+**Color (2026-12-22, v39 / Print Center 1.2.0):** pages with color print in color, pages without print with black toner
+only. Margins are ¼". "Color anything" makes coloring pages, full-color pictures and dot pictures; the card front,
+mini book cover and story paper can use a described picture too. Notes below about black-only printing are the original plan.
+
 No names (Matt, 2026-12-21): Print Station never asks for or stores who drew or printed something. Any
 `kid` column or per-girl limit in the old plan below is out.
 

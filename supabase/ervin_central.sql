@@ -42,7 +42,8 @@ notify pgrst, 'reload schema';
 -- the raw log into one readable row per change; Parent management → "Who did what" reads it.
 alter table ervin_central.ops
   add column if not exists entered_by  text,   -- 'kid' (kid coin code / untick) or the unlocked parent: 'dad' | 'mom'
-  add column if not exists device_name text;   -- the device's friendly name ('Kitchen iPad'), set in Parent management
+  add column if not exists device_name text,   -- the device's friendly name ('Kitchen iPad'), set in Parent management
+  add column if not exists person      text;   -- whose device it is, from their home-screen link (2026-12-22)
 comment on column ervin_central.ops.entered_by is 'kid = entered with the kids coin code (or an untick); dad / mom = that parent was unlocked';
 comment on column ervin_central.ops.device_name is 'Friendly name of the device that sent the op, as named in Parent management';
 
@@ -75,7 +76,8 @@ select
   case when o.op->>'t' = 'chore' then (o.op->>'date')::date end as counts_for,  -- the day, or the Monday of the week for weekly chores
   o.entered_by,
   o.device_name,
-  o.device
+  o.device,
+  o.person
 from ervin_central.ops o
 left join ervin_central.ops r
   on o.op->>'t' in ('approve', 'decline')
@@ -416,8 +418,8 @@ language plpgsql security definer set search_path = '' as $$
 begin
   perform ervin_central.require_key(p_key);
   if jsonb_typeof(p_ops) <> 'array' or jsonb_array_length(p_ops) > 500 then raise exception 'bad ops'; end if;
-  insert into ervin_central.ops (op_id, bin, op, device, entered_by, device_name)
-  select x.e->>'op_id', x.e->>'bin', x.e->'op', left(p_device, 40), left(x.e->>'entered_by', 10), left(x.e->>'device_name', 40)
+  insert into ervin_central.ops (op_id, bin, op, device, entered_by, device_name, person)
+  select x.e->>'op_id', x.e->>'bin', x.e->'op', left(p_device, 40), left(x.e->>'entered_by', 10), left(x.e->>'device_name', 40), left(x.e->>'person', 20)
     from jsonb_array_elements(p_ops) with ordinality as x(e, n)
    order by x.n
   on conflict (op_id) do nothing;

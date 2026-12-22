@@ -69,7 +69,7 @@ export function shopCard(i, { fold = false, kid = null } = {}) {
 
 // Which big buttons on the Chores page are open, and whether the activity list shows all of it. Kept
 // here (not in the DOM) because a tick redraws the page.
-const open = new Set();
+const open = new Set(['extras']); // extra chores start open (Matt, 2026-12-22)
 let showAll = false;
 
 /** A big button with a down arrow that opens a card's worth of content beneath it. */

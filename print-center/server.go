@@ -258,7 +258,7 @@ func friendly(err error) string {
 }
 
 func prompts(c Shared) map[string]string {
-	return map[string]string{"promptPage": c.PromptPage, "promptSimple": c.PromptSimple, "promptDetailed": c.PromptDetailed, "promptDots": c.PromptDots, "ideaNotes": c.IdeaNotes}
+	return map[string]string{"promptPage": c.PromptPage, "promptSimple": c.PromptSimple, "promptDetailed": c.PromptDetailed, "promptColor": c.PromptColor, "promptDots": c.PromptDots, "ideaNotes": c.IdeaNotes}
 }
 
 func cut(s string, n int) string {
