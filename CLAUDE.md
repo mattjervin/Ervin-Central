@@ -38,7 +38,7 @@ The Home button sums up the board (weather, tonight, what's still on today — n
 Saved home-screen apps open `#/home`, so keep that address. Computers (≥1024px, `.desk-tab`) also get
 Calendar, School and Grandparents tabs, plus ⚙︎ Parent management left of ↻ (on phones ⚙︎ shows only while a
 parent is unlocked). Phones show the sync dot only when there's a problem. On phones School is reached from
-each girl's Today column, the calendar from Coming Up. Parent management is in the footer. The board keeps
+the School button on the Today card, the calendar from Coming Up. Parent management is in the footer. The board keeps
 Today, Tonight, Coming Up (5, after today; its View button opens the calendar), Chores progress and Countdowns open; Tomorrow and the 4-day
 forecast are fold-down buttons (foldCard in coins.js).
 

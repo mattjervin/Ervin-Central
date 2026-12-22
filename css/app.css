@@ -343,7 +343,7 @@ body[data-route="today"] .tn-clock, body[data-route="today"] .tn-wx { display: n
 .big-clock .colon { animation: blink 2s steps(1) infinite; }
 .wx-i { font-size: 1.1em; line-height: 1; }
 /* One plain statement: the weather and what to wear. The moving sky is only a backdrop, so the box is as short as its words. */
-.hh-say { position: relative; margin: 0; padding: 4px 22px 14px; font-size: 16.5px; line-height: 1.4; font-weight: 600; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65); background: linear-gradient(transparent, rgba(3, 9, 6, 0.6) 30%); }
+.hh-say { position: relative; margin: 0; padding: 22px 22px 16px; font-size: 16.5px; line-height: 1.4; font-weight: 600; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65); background: linear-gradient(transparent, rgba(3, 9, 6, 0.6) 30%); }
 .hh-say[hidden] { display: none; }
 .wear-l { display: inline-block; padding: 1px 10px; margin-right: 3px; border-radius: 99px; font-weight: 800; color: #fff; background: var(--f); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35); text-shadow: none; }
 
@@ -406,7 +406,9 @@ body[data-route="today"] .tn-clock, body[data-route="today"] .tn-wx { display: n
 .td-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .td-kid { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 18px; background: color-mix(in srgb, var(--c) 6%, transparent); border: 1px solid color-mix(in srgb, var(--c) 22%, transparent); min-width: 0; }
 .td-head { display: flex; align-items: center; gap: 10px; font: 800 19px var(--display); color: var(--t0); letter-spacing: 0.03em; min-height: 44px; }
-.td-know { display: flex; flex-wrap: wrap; gap: 6px; }
+.td-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; } /* name, then her specials beside it when they fit */
+.td-top .chip { margin-left: auto; }
+.td-kid.all-day .td-row { grid-template-columns: 48px 24px minmax(0, 1fr); }
 .td-row { display: grid; grid-template-columns: 62px 26px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 12px; background: rgba(0, 0, 0, 0.18); border-left: 3px solid var(--c); }
 .td-row.past { opacity: 0.45; }
 .td-row.next { background: color-mix(in srgb, var(--c) 16%, rgba(0, 0, 0, 0.2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent); }
@@ -798,8 +800,6 @@ input:focus { outline: none; border-color: var(--acc); box-shadow: var(--glow); 
 
 .lb-row { color: inherit; text-decoration: none; min-height: 48px; }
 .lb-next { font-size: 12px; font-weight: 600; color: var(--t4); }
-.td-more { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; font-size: 13px; font-weight: 700; color: var(--t3); }
-.td-more:active, .td-more:hover { color: var(--acc-light); }
 /* 🗺️ Map on away events (ui.js → awayMap): a small pill, with an invisible 44px tap area around it. */
 .map-mini {
   position: relative; align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 3px 10px;
@@ -941,11 +941,20 @@ body[data-route="grandparents"] .admin-link, body[data-route="grandparents"] .si
   .home-hero { margin-top: 8px; }
   .hh-overlay { padding: 10px 14px 5px; }
   .big-clock { font-size: 27px; }
-  .hh-say { padding: 2px 14px 11px; font-size: 15px; }
+  .hh-say { padding: 20px 14px 13px; font-size: 15px; }
   .hh-greet .headline { font-size: 18px; }
   .hh-greet .eyebrow { font-size: 10px; margin-bottom: 4px; }
-  .td-kid { padding: 10px; }
-  .td-row { grid-template-columns: 58px 22px minmax(0, 1fr) auto; padding: 8px; gap: 6px; }
+  .today-card { padding: 12px 10px; }
+  .today-card > .sh, .td-family { padding: 0 4px; }
+  .td-kid { padding: 4px 7px 7px; gap: 5px; }
+  .td-head { font-size: 17px; gap: 7px; }
+  .td-head .avatar { --sz: 26px; }
+  .td-top .chip { padding: 3px 8px; font-size: 11.5px; letter-spacing: -0.01em; }
+  .td-row { grid-template-columns: 58px 20px minmax(0, 1fr) auto; padding: 6px 7px; column-gap: 5px; }
+  .td-kid.all-day .td-row { grid-template-columns: 43px 20px minmax(0, 1fr); }
+  .td-t { font-size: 12.5px; white-space: nowrap; letter-spacing: -0.01em; }
+  .td-i { font-size: 17px; }
+  .td-main b { font-size: 14.5px; line-height: 1.2; letter-spacing: -0.012em; }
   .week { grid-template-columns: minmax(0, 1fr); }
   .wk-day { min-height: 0; }
   .wk-day.past { display: none; }
@@ -1164,4 +1173,8 @@ body.beta .site-foot { display: flex; flex-direction: column; align-items: cente
 @media (min-width: 701px) and (max-width: 1023px) {
   .big-btns { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; align-content: start; }
   .bb-home { grid-column: 1 / -1; min-height: 0; }
+}
+/* iPad: the girls sit side by side, so a specials chip wraps under the name; keep it on the left. */
+@media (min-width: 701px) and (max-width: 1023px) {
+  .td-top .chip { margin-left: 0; }
 }

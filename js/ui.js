@@ -29,9 +29,9 @@ export function awayMap(x) {
 }
 
 /** Card header: small hex marker, Cinzel title, optional badge and "see all" link. */
-export function header(title, { color = 'var(--acc)', badge, badgeColor, href, eyebrow } = {}) {
+export function header(title, { color = 'var(--acc)', badge, badgeColor, href, more: label = 'View', eyebrow } = {}) {
   const b = badge != null ? `<span class="badge" style="--c:${esc(badgeColor || color)}">${esc(badge)}</span>` : '';
-  const more = href ? `<a class="sh-more" href="${href}">View <span aria-hidden="true">→</span></a>` : '';
+  const more = href ? `<a class="sh-more" href="${href}">${esc(label)} <span aria-hidden="true">→</span></a>` : '';
   return `<header class="sh" style="--c:${esc(color)}">
     <span class="hexdot" aria-hidden="true"></span>
     <div class="sh-text">${eyebrow ? `<div class="sh-eyebrow">${esc(eyebrow)}</div>` : ''}<h2>${esc(title)}</h2></div>

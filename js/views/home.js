@@ -160,18 +160,17 @@ function todayCard(now, i) {
     }).join('');
     const chips = [dayNow.kid(k), specialsChip(k, now)].filter(Boolean);
     return `
-      <div class="td-kid" style="--c:${esc(k.color)}">
-        <a class="td-head" href="#/calendar">${avatar(k, 'sm')}<span>${esc(k.name)}</span></a>
-        ${chips.length ? `<div class="td-know">${chips.join('')}</div>` : ''}
+      <div class="td-kid ${items.every((x) => x.allDay) ? 'all-day' : ''}" style="--c:${esc(k.color)}">
+        <div class="td-top"><a class="td-head" href="#/calendar">${avatar(k, 'sm')}<span>${esc(k.name)}</span></a>${chips.join('')}</div>
         ${rows || '<p class="td-free">Nothing on the calendar.</p>'}
       </div>`;
   }).join('');
 
   return card(`
-    ${header('Today')}
+    ${header('Today', { href: '#/school', more: '🎒 School' })}
     <div class="td-family">${[dayNow.family, ...famChips(family, true)].join('')}</div>
     <div class="td-cols">${cols}</div>
-    ${schoolToday && now.getHours() < 13 ? `<div class="td-lunch" data-lunch="${ymd(now)}"></div>` : '<a class="td-more" href="#/school">🎒 School details <span aria-hidden="true">→</span></a>'}`, 'today-card', i);
+    ${schoolToday && now.getHours() < 13 ? `<div class="td-lunch" data-lunch="${ymd(now)}"></div>` : ''}`, 'today-card', i);
 }
 
 /** Tomorrow, behind a big button: day type, specials and each girl's things. */
