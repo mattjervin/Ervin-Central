@@ -88,8 +88,8 @@ girls' games, shows, birthdays and their own birthday parties for the next year,
 the link-preview tags); the Share button sends that, built by `shareUrl()` — never from
 `location.href.split('?')`, which drops the #fragment after a `?r=` refresh.
 
-The banner on Home says the weather and what to wear as two plain statements, not bubbles (Matt, 2026-12-22):
-`weatherLine()` / `wearLine()` in data.js, wording in `data/wear.json`; the "What to wear" label is colored by the
+The banner on Home is one short statement in words a little kid gets, weather and what to wear together, no degrees
+or bubbles, and the box stays as short as its words (Matt, 2026-12-22): `wearLine()` in data.js, wording in `data/wear.json`; the "What to wear" label is colored by the
 feels-like high (dark blue ≤32° → bright red ≥80°, `feelsColor()`).
 
 Whose device: each person has a home-screen link — `…/Ervin-Central/avery/`,

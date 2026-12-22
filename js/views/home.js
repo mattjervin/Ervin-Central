@@ -1,14 +1,14 @@
-// Home (#/today) — the family board, behind the Home tab and the front door's first button (landing.js). Phone first. A short live landscape carries the greeting, clock, and the weather and what to wear as two plain statements; under it
+// Home (#/today) — the family board, behind the Home tab and the front door's first button (landing.js). Phone first. A short live landscape carries the greeting, clock, and one plain statement about the weather and what to wear; under it
 // is Today: each girl's day (school hours, specials, activities with a countdown to the next one,
 // lunch, one link to School). Then where the girls sleep, what's coming up (5; the header opens the full calendar), how the
 // chores are going, and big fold-down buttons for Tomorrow and the 4-day forecast; countdowns stay open.
 
-import { cfg, kids, choreKids, choresFor, weeklyFor, periodKey, me, myKid, itemsOn, holidaysIn, menuRange, weather, lastWeather, wearLine, weatherLine, feelsColor, schoolDay, schoolOf, sleepOn, nextSwitch, countdowns } from '../data.js';
+import { cfg, kids, choreKids, choresFor, weeklyFor, periodKey, me, myKid, itemsOn, holidaysIn, menuRange, weather, lastWeather, wearLine, feelsColor, schoolDay, schoolOf, sleepOn, nextSwitch, countdowns } from '../data.js';
 import { card, header, empty, avatar, whoDots, whoColor, chip, awayMap, coin, ring } from '../ui.js';
 import { store } from '../store.js';
 import { foldCard, foldEvents } from './coins.js';
 import { sceneSvg, moveSky, skyLabel } from '../scene.js';
-import { esc, greeting, clock, ymd, relDay, plural, addDays, parseYmd, DOW, DOW3, MONTH } from '../util.js';
+import { esc, greeting, clock, ymd, relDay, addDays, parseYmd, DOW, DOW3, MONTH } from '../util.js';
 
 export const title = 'Home';
 
@@ -21,14 +21,13 @@ export function render() {
     <div class="hh-overlay">
       <div class="hh-greet">
         <div class="eyebrow">${esc(`${DOW[now.getDay()]} · ${MONTH[now.getMonth()].slice(0, 3)} ${now.getDate()}`)}</div>
-        <h1 class="headline">${esc(greeting(now))},<br><em>${esc(me()?.name || `${cfg.family.family}s`)}</em></h1>
+        <h1 class="headline">${esc(greeting(now))}, <em>${esc(me()?.name || `${cfg.family.family}s`)}</em></h1>
       </div>
       <div class="hh-now">
         <div class="big-clock" data-clock="long"></div>
-        <div class="hh-wx" id="now-wx"></div>
       </div>
     </div>
-    <div class="hh-say" id="say" hidden></div>
+    <p class="hh-say" id="say" hidden></p>
   </section>
 
   <div class="board">
@@ -47,8 +46,6 @@ export function mount(root, rerender) {
   weather().then((w) => {
     minute(root); // paint the live weather into the sky
     const now = new Date();
-    const nw = root.querySelector('#now-wx');
-    if (nw) nw.innerHTML = `<div class="hh-temp"><span class="wx-i">${w.now.icon}</span>${w.now.temp}°</div>`;
     sayWeather(root.querySelector('#say'), w, now);
     const f = root.querySelector('#wx4');
     if (f) f.innerHTML = w.days.slice(0, 4).map((d, i) => {
@@ -76,14 +73,13 @@ export function minute(root) {
 
 const sceneOpts = () => ({ sun: cfg.family.location.sun, weather: lastWeather()?.now });
 
-/** Under the greeting, two plain statements: the weather, then what to wear (its label is colored by how warm
- *  it will feel). Clothes switch to tomorrow at 3 pm (they get picked the night before), the weather at 6. */
+/** Under the greeting, one plain statement: the weather and what to wear, in words. Its label is colored by how
+ *  warm it will feel. From 3 pm it's about tomorrow (clothes get picked the night before). */
 function sayWeather(el, w, now) {
-  const h = now.getHours(), wx = w.days[h >= 18 ? 1 : 0], wear = h >= 15 ? w.days[1] : w.days[0] && { ...w.days[0], ...(h >= 11 && { feelsLo: Math.min(w.now.feels, w.days[0].feelsHi) }) }; // by 11 the cold morning is over
-  if (!el || !wx || !wear) return;
-  const feels = Math.abs(w.now.feels - w.now.temp) >= 4 ? ` Feels like ${w.now.feels}° right now.` : '';
-  el.innerHTML = `<p>${esc(weatherLine(wx, h >= 18) + feels)}</p>
-    <p><b class="wear-l" style="--f:${feelsColor(wear.feelsHi)}">What to wear</b> ${esc(wearLine(wear, h >= 15))}</p>`;
+  const h = now.getHours();
+  const day = h >= 15 ? w.days[1] : w.days[0] && { ...w.days[0], ...(h >= 11 && { feelsLo: Math.min(w.now.feels, w.days[0].feelsHi) }) }; // by 11 the cold morning is over
+  if (!el || !day) return;
+  el.innerHTML = `<b class="wear-l" style="--f:${feelsColor(day.feelsHi)}">What to wear</b> ${esc(wearLine(day, h >= 15))}`;
   el.hidden = false;
 }
 
@@ -144,7 +140,6 @@ const kidsMineFirst = () => { const m = myKid(); return m ? [m, ...kids().filter
 function todayCard(now, i) {
   const ks = kidsMineFirst();
   const family = familyItems(now);
-  const count = family.length + ks.reduce((s, k) => s + kidItems(k, now).length, 0);
   const schoolToday = ks.some((k) => schoolDay(k.school, now).type !== 'none');
   const dayNow = dayChips(ks, now);
   const famChips = (list, withTime) => list.map((x) => chip(`${x.icon} ${x.title}${withTime && !x.allDay ? ` · ${clock(x.start)}` : ''}`, 'var(--acc)'));
@@ -173,7 +168,7 @@ function todayCard(now, i) {
   }).join('');
 
   return card(`
-    ${header('Today', { eyebrow: count ? `${plural(count, 'thing')} on the calendar` : 'Nothing on the calendar' })}
+    ${header('Today')}
     <div class="td-family">${[dayNow.family, ...famChips(family, true)].join('')}</div>
     <div class="td-cols">${cols}</div>
     ${schoolToday && now.getHours() < 13 ? `<div class="td-lunch" data-lunch="${ymd(now)}"></div>` : '<a class="td-more" href="#/school">🎒 School details <span aria-hidden="true">→</span></a>'}`, 'today-card', i);

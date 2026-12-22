@@ -572,19 +572,22 @@ export function whatToWear(day) {
   return [...out.values()];
 }
 
-/** The whole statement: "It’s going to be cold out, so dress warm: … Bring a rain jacket." */
+/**
+ * One plain statement for little kids, words only, no degrees (Matt, 2026-12-22): "It’s going to be cloudy
+ * and cold out, so dress warm: pants, a sweater and a winter coat. It might snow." The sky goes in front of
+ * the feel from wear.json, and rain or snow that's only possible gets its own few words.
+ */
 export function wearLine(day, tomorrow = false) {
-  const s = whatToWear(day).map((r) => r.text).join(' ');
-  return tomorrow ? s.replace(/^It’s going/, 'Tomorrow’s going') : s;
-}
-
-/** The forecast in one sentence: "It’s going to be cloudy today with a high of 34° and a chance of snow." */
-export function weatherLine(day, tomorrow = false) {
-  const c = day.code, snowCode = SNOW.includes(c), snow = snowCode && day.hi <= 40, wet = c >= 51 && !snowCode;
-  const sky = snow ? 'snowy' : c >= 95 ? 'stormy' : wet ? 'rainy' : snowCode ? 'cloudy' : c >= 45 ? 'foggy' : c === 3 ? 'cloudy' : c === 2 ? 'partly cloudy' : 'sunny';
-  const what = snowCode || day.hi <= 34 ? 'snow' : 'rain';
-  const odds = !snow && !wet && day.rain >= 20 ? ` and a ${day.rain >= 60 ? 'good ' : ''}chance of ${what}` : '';
-  return `${tomorrow ? 'Tomorrow’s going' : 'It’s going'} to be ${sky}${day.wind >= 20 ? ' and windy' : ''}${tomorrow ? '' : ' today'} with a high of ${day.hi}°${odds}.`;
+  const c = day.code, hi = day.hi ?? day.feelsHi, snowCode = SNOW.includes(c), snow = snowCode && hi <= 40, wet = c >= 51 && !snowCode;
+  const sky = snow ? 'snowy' : c >= 95 ? 'stormy' : wet ? 'rainy' : snowCode || c === 3 ? 'cloudy' : c >= 45 ? 'foggy' : 'sunny';
+  const might = snow || wet || !(day.rain >= 20) ? '' : snowCode || hi <= 34 ? 'It might snow' : 'It might rain';
+  const says = whatToWear(day);
+  const main = (says.find((r) => r.group === 'main')?.text || '')
+    .replace(/^It’s going to be (cold in the morning)?/, (_, two) => `${tomorrow ? 'Tomorrow’s' : 'It’s'} going to be ${sky}${two ? `, ${two}` : ' and '}`);
+  const rest = says.filter((r) => r.group !== 'main' && !(might === 'It might snow' && /rain/.test(r.text))).map((r) => r.text);
+  if (might && rest[0]?.startsWith('Bring')) rest[0] = `${might}, so b${rest[0].slice(1)}`;
+  else if (might) rest.unshift(`${might}.`);
+  return [main, ...rest].join(' ');
 }
 
 /** Feels-like temperature → a color: dark blue at 32° and under, up to bright red at 80° and over. */

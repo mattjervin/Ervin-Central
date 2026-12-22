@@ -325,7 +325,7 @@ body.parent .admin-link { display: grid; }
 body[data-route="today"] .tn-clock, body[data-route="today"] .tn-wx { display: none; }
 
 .home-hero {
-  position: relative; margin-top: 14px; min-height: clamp(210px, 30vw, 340px); border-radius: var(--r-lg); overflow: hidden;
+  position: relative; margin-top: 14px; border-radius: var(--r-lg); overflow: hidden;
   display: flex; flex-direction: column;
   border: 1px solid rgba(var(--acc-rgb), 0.22); box-shadow: var(--shadow), 0 0 60px rgba(var(--acc-rgb), 0.08);
 }
@@ -336,19 +336,15 @@ body[data-route="today"] .tn-clock, body[data-route="today"] .tn-wx { display: n
 }
 .hh-greet { min-width: 0; }
 .hh-greet .eyebrow { margin-bottom: 6px; }
-.hh-greet .headline { font-size: clamp(26px, 4vw, 48px); line-height: 1.02; }
+.hh-greet .headline { font-size: clamp(24px, 3vw, 36px); line-height: 1.05; }
 .hh-now { display: flex; flex-direction: column; align-items: flex-end; text-align: right; flex: none; }
-.big-clock { font: 900 clamp(40px, 6vw, 80px)/0.95 var(--sans); color: #f3fff7; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; text-shadow: 0 6px 30px rgba(0, 0, 0, 0.5); }
+.big-clock { font: 900 clamp(34px, 4vw, 48px)/0.95 var(--sans); color: #f3fff7; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; text-shadow: 0 6px 30px rgba(0, 0, 0, 0.5); }
 .big-clock small { font-size: 0.3em; font-weight: 800; letter-spacing: 0.08em; margin-left: 5px; color: var(--acc-light); text-transform: uppercase; }
 .big-clock .colon { animation: blink 2s steps(1) infinite; }
-.hh-wx { display: flex; flex-direction: column; align-items: flex-end; margin-top: 6px; }
-.hh-temp { display: flex; align-items: center; gap: 6px; font: 800 clamp(20px, 2.6vw, 30px) var(--sans); color: #f3fff7; }
 .wx-i { font-size: 1.1em; line-height: 1; }
-.hh-sky { font: 800 clamp(14px, 1.6vw, 18px) var(--sans); color: var(--acc-light); letter-spacing: 0.01em; }
-/* Weather pills, then what to wear, along the bottom of the banner (over the grass). */
-.hh-say { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 8px 22px 16px; font-size: 16.5px; line-height: 1.4; font-weight: 600; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65); background: linear-gradient(transparent, rgba(3, 9, 6, 0.6) 30%); }
+/* One plain statement: the weather and what to wear. The moving sky is only a backdrop, so the box is as short as its words. */
+.hh-say { position: relative; margin: 0; padding: 4px 22px 14px; font-size: 16.5px; line-height: 1.4; font-weight: 600; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65); background: linear-gradient(transparent, rgba(3, 9, 6, 0.6) 30%); }
 .hh-say[hidden] { display: none; }
-.hh-say p { margin: 0; }
 .wear-l { display: inline-block; padding: 1px 10px; margin-right: 3px; border-radius: 99px; font-weight: 800; color: #fff; background: var(--f); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35); text-shadow: none; }
 
 .star { fill: #e8fff1; animation: twinkle 3.2s ease-in-out infinite; animation-delay: var(--d); }
@@ -943,12 +939,10 @@ body[data-route="grandparents"] .admin-link, body[data-route="grandparents"] .si
   .today-card, .sleep-card, .coming-card, .wx-card, .cd-card, .chores-card, .board > .fold { grid-column: auto; }
   .td-cols { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .home-hero { margin-top: 8px; }
-  .home-hero { min-height: 157px; }
-  .hh-overlay { padding: 12px 14px 6px; }
-  .hh-say { padding: 4px 14px 12px; gap: 6px; font-size: 15px; }
-  .hh-greet .headline { font-size: 20px; }
-  .hh-temp { font-size: 18px; }
-  .hh-sky { font-size: 13px; }
+  .hh-overlay { padding: 10px 14px 5px; }
+  .big-clock { font-size: 27px; }
+  .hh-say { padding: 2px 14px 11px; font-size: 15px; }
+  .hh-greet .headline { font-size: 18px; }
   .hh-greet .eyebrow { font-size: 10px; margin-bottom: 4px; }
   .td-kid { padding: 10px; }
   .td-row { grid-template-columns: 58px 22px minmax(0, 1fr) auto; padding: 8px; gap: 6px; }

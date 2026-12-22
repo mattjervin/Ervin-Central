@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { cfg, ruleDate, wearLine, weatherLine, feelsColor, periodKey } from '../js/data.js';
+import { cfg, ruleDate, wearLine, feelsColor, periodKey } from '../js/data.js';
 import { applyOp, replay, houseOf } from '../js/store.js';
 import { skyKind } from '../js/scene.js';
 import { ymd } from '../js/util.js';
@@ -147,29 +147,35 @@ test('chore periods: daily by day, weekly by its Monday (counted across both hou
 test('what to wear is one plain statement that follows the feels-like temps, rain and snow', () => {
   const day = (feelsHi, feelsLo, code = 1, rain = 0, more = {}) => ({ feelsHi, feelsLo, code, rain, wind: 5, ...more });
   const says = (d, re) => assert.match(wearLine(d), re);
-  says(day(25, 10, 73, 60), /^It’s going to be freezing out.*winter coat.*Snow boots/);
+  says(day(25, 10, 73, 60), /^It’s going to be \w+ and freezing out.*winter coat.*Snow boots/);
   assert.doesNotMatch(wearLine(day(25, 10, 73, 60)), /rain jacket/);
-  says(day(40, 30), /^It’s going to be cold out, so dress warm/);
+  says(day(40, 30), /^It’s going to be \w+ and cold out, so dress warm/);
   says(day(50, 28), /winter coat/);
   says(day(54, 44, 61, 70), /chilly.*Bring a rain jacket\.$/);
   says(day(68, 40), /layers/);
   says(day(66, 52), /cool out.*light jacket/);
-  says(day(84, 66), /^It’s going to be hot out, so dress light/);
+  says(day(84, 66), /^It’s going to be \w+ and hot out, so dress light/);
   says(day(95, 74, 0), /really hot.*sunscreen/);
   // The girls run cold: overcast low 70s is pants and sleeves; the same temps in sun allow shorts.
   says(day(74, 62, 3), /pants and long sleeves/);
   says(day(74, 62, 1), /shorts/);
-  assert.match(wearLine(day(40, 30), true), /^Tomorrow’s going to be cold out/);
+  assert.match(wearLine(day(40, 30), true), /^Tomorrow’s going to be sunny and cold out/);
   for (let hi = -20; hi <= 110; hi++) for (const swing of [2, 15, 30]) for (const code of [0, 3]) assert.ok(wearLine(day(hi, hi - swing, code)).startsWith('It’s going to be'), `${hi}/${hi - swing}`);
 });
 
-test('the weather is one sentence, and the feels-like color runs from dark blue to bright red', () => {
-  const d = { hi: 55, code: 3, rain: 10, wind: 5 };
-  assert.equal(weatherLine(d), 'It’s going to be cloudy today with a high of 55°.');
-  assert.equal(weatherLine({ ...d, hi: 33, rain: 40 }), 'It’s going to be cloudy today with a high of 33° and a chance of snow.');
-  assert.equal(weatherLine({ ...d, hi: 30, code: 73, rain: 90, wind: 25 }, true), 'Tomorrow’s going to be snowy and windy with a high of 30°.');
-  assert.equal(weatherLine({ ...d, code: 71, rain: 40 }), 'It’s going to be cloudy today with a high of 55° and a chance of snow.');
-  assert.doesNotMatch(wearLine({ feelsHi: 55, feelsLo: 40, code: 71, rain: 40 }), /boots/);
+test('the statement says the sky, rain and snow in words, never degrees', () => {
+  const d = { hi: 55, feelsHi: 52, feelsLo: 44, code: 3, rain: 10, wind: 5 };
+  assert.equal(wearLine(d), 'It’s going to be cloudy and chilly out, so wear pants, long sleeves and a warm jacket.');
+  assert.match(wearLine({ ...d, rain: 30 }), /jacket\. It might rain\.$/);
+  assert.match(wearLine({ ...d, rain: 50 }), /It might rain, so bring a rain jacket\.$/);
+  assert.match(wearLine({ ...d, code: 61, rain: 90 }), /^It’s going to be rainy and chilly.*jacket\. Bring a rain jacket\.$/);
+  assert.match(wearLine({ ...d, code: 71, rain: 40 }), /cloudy and chilly.*jacket\. It might snow\.$/);
+  assert.match(wearLine({ ...d, hi: 30, feelsHi: 25, feelsLo: 10, code: 73, rain: 90 }, true), /^Tomorrow’s going to be snowy and freezing.*Snow boots/);
+  assert.match(wearLine({ ...d, hi: 68, feelsHi: 68, feelsLo: 40, code: 0 }), /sunny, cold in the morning and warm later/);
+  for (const code of [0, 2, 45, 61, 73, 95]) assert.doesNotMatch(wearLine({ ...d, code }), /\d|undefined/);
+});
+
+test('the feels-like color runs from dark blue to bright red', () => {
   assert.equal(feelsColor(-10), feelsColor(32));
   assert.equal(feelsColor(100), 'rgb(235, 32, 24)');
   assert.equal(feelsColor(45), 'rgb(28, 110, 215)');
