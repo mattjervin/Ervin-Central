@@ -7,6 +7,7 @@
 // supabase/ervin_central.sql.
 
 import { rpc, siteSync } from './cloud.js';
+import { isBeta } from './util.js';
 
 const KEY = 'ervin-central:push'; // { endpoint, house } — this device's subscription, if any
 
@@ -21,7 +22,8 @@ export const needsHomeScreen = () => /iPhone|iPad|iPod/.test(navigator.userAgent
 /** Register the service worker (notifications only — it doesn't cache). Safe to call on every boot. */
 export async function registerWorker() {
   if (!('serviceWorker' in navigator)) return null;
-  try { return await navigator.serviceWorker.register('sw.js'); } catch { return null; }
+  // The beta shares the live app's worker, so a phone never gets two of each notification.
+  try { return await navigator.serviceWorker.register(isBeta() ? '../sw.js' : 'sw.js'); } catch { return null; }
 }
 
 const b64urlBytes = (s) => {

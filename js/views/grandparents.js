@@ -5,7 +5,7 @@
 
 import { kids, grandparentItems, placeFor, placeTown, mapsUrl } from '../data.js';
 import { card, hero, header, kidFilter, whoColor, toast, modal } from '../ui.js';
-import { esc, clock, ymd, relDay, DOW, DOW3, MONTH } from '../util.js';
+import { esc, clock, ymd, relDay, DOW, DOW3, MONTH, liveBase } from '../util.js';
 
 export const title = 'Grandparents Central';
 
@@ -125,7 +125,7 @@ export function render() {
 // address also survives the ?r=… a refreshed home-screen app carries (that used to cut the link back
 // to the homepage).
 
-export const shareUrl = (href = location.href) => new URL('grandparents/', href).href;
+export const shareUrl = (href = location.href) => new URL('grandparents/', liveBase(href)).href;
 
 async function share() {
   const url = shareUrl();

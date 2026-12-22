@@ -19,7 +19,7 @@ import { pushStatus, enablePush, disablePush, testPush } from '../push.js';
 import { store, houseOf } from '../store.js';
 import { historyCard } from './coins.js';
 import { card, hero, header, avatar, coin, toast, parentNow, hasSiteTools, requireParent, lockParent, confirmSheet, empty, houseTag } from '../ui.js';
-import { esc, relDay, clock, ymd } from '../util.js';
+import { esc, relDay, clock, ymd, liveBase } from '../util.js';
 
 export const title = 'Parent management';
 
@@ -154,7 +154,7 @@ function kidAdmin(k, me) {
 }
 
 /** Each person's home-screen link: …/Ervin-Central/avery/ (forwards to ?me=avery). */
-const personLink = (id) => new URL(`${id}/`, location.href.split('#')[0].split('?')[0]).href;
+const personLink = (id) => new URL(`${id}/`, liveBase()).href;
 
 /** The Notifications card's body for this device, for the unlocked parent `me`. */
 async function fillPush(root, me) {

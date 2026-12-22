@@ -32,12 +32,38 @@ nav. The site is used on phones ~95% of the time — check every layout at phone
   the macOS keychain item `ervin-central-admin`; only its hash is in the database. Never print it.
 - A device whose key is revoked drops its cached family data on the next open (`keyRejected`).
 
-Top nav: on phones just two big buttons, Home and Chores (the girls' focus); computers (≥1024px,
-`.desk-tab`) also get Calendar, School and Grandparents, plus ⚙︎ Parent management left of ↻ (on
-phones ⚙︎ shows only while a parent is unlocked). On phones, Calendar is reached from Home's Coming Up
-card ("Full calendar") and School from each girl's Today column. Parent management is in the footer. Home keeps Today, Tonight, Coming Up (5, then See all), Chores progress and Countdowns open; Tomorrow and the 4-day forecast are fold-down buttons (foldCard in coins.js).
+The front door (`#/home`, `js/views/landing.js`; also the logo) is three big buttons that match the phone's
+three tabs (Matt, 2026-12-22): **Home** (`#/today`, `js/views/home.js`, the family board), Chores, Printing.
+The Home button sums up the board (weather, tonight, next 3 things); Chores shows coin totals, not what's left.
+Saved home-screen apps open `#/home`, so keep that address. Computers (≥1024px, `.desk-tab`) also get
+Calendar, School and Grandparents tabs, plus ⚙︎ Parent management left of ↻ (on phones ⚙︎ shows only while a
+parent is unlocked). Phones show the sync dot only when there's a problem. On phones School is reached from
+each girl's Today column, the calendar from Coming Up. Parent management is in the footer. The board keeps
+Today, Tonight, Coming Up (5, then See all), Chores progress and Countdowns open; Tomorrow and the 4-day
+forecast are fold-down buttons (foldCard in coins.js).
+
+Print Station (`#/print`, `js/views/print.js`): AI drawings (`#/print/draw`, coloring page or dot picture) and
+ready-made sheets drawn in code (`js/sheets.js` — add one to `SHEETS`; pure functions, seeded so the screen
+and the paper match). `js/printing.js` turns any page into a pure black/white letter PNG on the phone and
+queues it; the Windows PC only prints finished PNGs, so new sheets never touch it.
+The PC runs Print Center (`print-center/`, Go, standard library only, built on the Mac with `build.sh`;
+read its README; settings and wording change from here with `node scripts/printer.mjs set …`, new versions go
+out with `node scripts/print-center-release.mjs` and install themselves — never ask Matt to reinstall): it prints, has ChatGPT check each idea and draw it (one OpenAI key, kept encrypted on that
+PC, never in Supabase), and is Matt's admin window, with nothing facing the kids. Names listed there are
+swapped for "a kid" before an idea goes out. Server side: `supabase/print_station.sql`; the PC is set up
+with a parent code and its key (`printers`) opens only Print Station's tables. No kids' names on Print Station: don't ask for, show or store who printed something (Matt, 2026-12-21). Status, limits and go-live steps: `docs/coloring-pages.md`.
+
+Test copies: for a big change Matt wants to try before the girls see it, work on a branch and run
+`node scripts/publish-beta.mjs`. It publishes that copy at `…/Ervin-Central/beta/` with the real data, touches
+nothing else, and stamps its own version, so open betas update themselves. Don't merge the branch or bump the
+live `version.json` until he says so. Going live: merge, and delete `beta/`. (Print Station and the front door
+went live that way on 2026-12-22, v38; there's no beta right now.)
+
+Preview mode: `?preview` on a local address (`isPreview()` in cloud.js) shows the family pages from
+`private/data/` with no Supabase behind them, sample drawings and a pretend printer. Use it to check layouts.
+
 Away events (a `places` venue outside family.json → location, i.e. not our town) get a small 🗺️ Map
-pill on Home and the Calendar (`awayMap()` in ui.js); the parents know the local spots.
+pill on Today and the Calendar (`awayMap()` in ui.js); the parents know the local spots.
 
 Coins live on the Chores page: a slim kid tab bar (Avery first, `chores.json → kidOrder`; no
 "Everyone"; each tab shows her coin total) that sticks under the top nav and, once stuck, drops down
@@ -61,8 +87,8 @@ Whose device: each person has a home-screen link — `…/Ervin-Central/avery/`,
 `/evelynn/`, `/dad/`, `/mom/` — that forwards to `?me=<id>`; `index.html` then picks
 `manifest.<id>.webmanifest` (its `start_url` keeps `?me=`), so the saved app always opens as that
 person (`me()` / `meFromLink()` in data.js, stored per device in localStorage; applied only once the
-device is a family device). A girl's device opens Chores on her list, Home greets her and puts her
-Today column first, and the device's default log name is "Evelynn’s iPhone". It's a starting point,
+device is a family device). A girl's device opens Chores on her list, Home and Today greet her and
+Today puts her column first, and the device's default log name is "Evelynn’s iPhone". It's a starting point,
 not a lock: the other girl's tab still works, and Parent management → This device changes it (sticks
 until a different person's link is opened). These links say whose device it is; the device key is
 what lets it see anything. On iPhone the home-screen app has its own storage, separate from Safari,
