@@ -3,7 +3,8 @@
 // opens. Pure functions (no DOM), so tests/sheets.test.mjs can check them.
 //
 // To add a sheet: write make(opts, rnd) and add it to SHEETS. `options` become choice pills,
-// `text` a typing box. `fresh: true` means every "New one" is different (it draws from `rnd`, seeded,
+// `fields(opts)` the typing boxes, `ready(opts)` says what's missing before it can print, `how` the steps
+// shown on screen, `wide` a page designed sideways. `fresh: true` means every "New one" is different (it draws from `rnd`, seeded,
 // so what's on screen is exactly what prints).
 
 import { esc } from './util.js';
@@ -56,8 +57,7 @@ const COMIC = {
 function comic({ layout = 'six', bubbles = 'yes' }, rnd) {
   const gap = 18;
   const rows = COMIC[layout] || COMIC.six;
-  let out = text(M, 88, 'Title', 22, { anchor: 'start', weight: 400 }) + line(M + 62, 92, 560, 92, 3)
-    + text(575, 88, 'By', 22, { anchor: 'start', weight: 400 }) + line(610, 92, W - M, 92, 3);
+  let out = text(M, 88, 'Title', 22, { anchor: 'start', weight: 400 }) + line(M + 62, 92, W - M, 92, 3);
   const top = 118, h = (H - M - top - gap * (rows.length - 1)) / rows.length;
   rows.forEach((row, r) => {
     const sum = row.reduce((a, b) => a + b, 0);
@@ -447,6 +447,286 @@ function weekPlan() {
   return page(head + out);
 }
 
+// ---- Text that wraps ---------------------------------------------------------------------------
+// There's no browser here to measure text, so widths are estimated (a little wide, to be safe).
+
+const textW = (s, size) => [...String(s)].reduce((w, ch) => w + (/[ilIj.,'!|:;]/.test(ch) ? 0.34 : /[mwMW]/.test(ch) ? 0.92 : /[A-Z0-9]/.test(ch) ? 0.7 : ch === ' ' ? 0.34 : ch.charCodeAt(0) > 0x2000 ? 1.1 : 0.57), 0) * size;
+
+/** Break words into lines no wider than `max`; a single word that's too long is split. */
+function wrapTo(s, size, max) {
+  const out = [];
+  let cur = '';
+  for (let w of String(s).split(/\s+/).filter(Boolean)) {
+    if (cur && textW(`${cur} ${w}`, size) > max) { out.push(cur); cur = ''; }
+    while (textW(w, size) > max) { let k = w.length - 1; while (k > 1 && textW(w.slice(0, k), size) > max) k--; out.push(w.slice(0, k)); w = w.slice(k); }
+    cur = cur ? `${cur} ${w}` : w;
+  }
+  return cur ? [...out, cur] : out;
+}
+
+/** The biggest size (from `big` down) at which the words fit the box: { size, lines }. */
+function fitText(s, w, h, big, small = 14) {
+  for (let size = big; ; size -= 1) {
+    const lines = wrapTo(s, size, w);
+    if (size <= small || lines.length * size * 1.3 <= h) return { size, lines };
+  }
+}
+
+/** Hollow letters to color in. */
+const bubbleText = (x, y, s, size) => `<text x="${n(x)}" y="${n(y)}" font-size="${size}" font-weight="700" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="${n(Math.max(2.5, size / 18))}">${esc(s)}</text>`;
+
+// ---- Silly story -------------------------------------------------------------------------------
+// {kind} is a word to ask for; {=2} repeats the 2nd one. Avoid "a {…}", so "an" is never needed.
+
+const ASK = {
+  adj: ['Describing word', 'slimy'], animal: ['Animal', 'hippo'], food: ['Food', 'meatballs'], place: ['Place', 'the moon'], num: ['Number', '47'],
+  sound: ['Silly sound', 'BLORP'], ing: ['Action ending in -ing', 'wiggling'], things: ['Things (more than one)', 'socks'], body: ['Body part', 'elbow'], color: ['Color', 'purple'], thing: ['Thing', 'toaster'],
+};
+const STORIES = {
+  school: ['The Strangest School Day', 'This morning my teacher walked in wearing {adj} pajamas and riding one very large {animal}. “Good morning, class!” said the teacher. “Today we will learn about {things}.” Suddenly the lunch bell went {sound}! We all ran to the cafeteria, where they were serving {num} plates of {color} {food}. I got some stuck to my {body}. At recess everyone was {ing} until it was time to go home. My homework? Bring one {adj} {thing} to school tomorrow!'],
+  dragon: ['My Pet Dragon', 'Last night I found one {adj} egg in {place}. It went {sound}, and out popped a baby dragon with {color} wings! I named it Captain {food}. It eats {num} {things} for breakfast and sleeps on my {body}. When it sneezes, fire comes out of its {thing}! Its best friend is the {animal} next door, and they spend all day {ing}. Everyone says my dragon is too {adj}, but I love it anyway.'],
+  pizza: ['The World’s Weirdest Pizza', 'Welcome to our {adj} pizza shop! First, stretch the dough with your {body}. Next, spread on some {color} sauce and add {num} pieces of {food}. Now sprinkle on plenty of {things}. Bake it inside the {thing} until you hear it go {sound}. Serve it to one hungry {animal} from {place}. Warning: this pizza is so {adj} that people start {ing} after just one bite!'],
+  space: ['Blast Off!', 'Three, two, one, {sound}! Our rocket was made of {things} and it flew all the way to Planet {food}. The sky there was {color} and everything smelled {adj}. An alien with {num} eyes shook my {body} and said, “Take me to {place}!” So we did. The alien loved {ing} and wanted to bring home a pet {animal}. We traded it for one {adj} {thing}, and then it was time to fly home.'],
+  sleepover: ['The Sleepover', 'My friends came over with sleeping bags full of {things}. We stayed up until {num} o’clock telling {adj} stories about {place}. At midnight we heard a strange noise: {sound}! We grabbed the {thing} and tiptoed to the kitchen. There stood the biggest {animal} we had ever seen, {ing} in the dark and eating all of our {food}! It had {color} frosting on its {body}. It was the most {adj} sleepover ever.'],
+  hero: ['Super Me', 'By day I look like a regular kid. But when I hear someone yell {sound}, I turn into the Amazing {color} {animal}! I have {num} superpowers, and the best one is super {ing}. I can shoot {food} out of my {body}! Yesterday a very {adj} villain stole all the {things} from {place}. I stopped the bad guy using only my trusty {thing}. The whole town cheered, and I felt so {adj}!'],
+  party: ['The Birthday Surprise', 'I blew out all {num} candles and made a wish for my very own {animal}. Then the cake went {sound}! Out jumped {adj} dancers wearing {color} {things} on their heads. Everybody started {ing}. Someone dropped the {food}, and it landed on my {body}! My best present was one {adj} {thing} all the way from {place}. Next year I am wishing for something a little quieter.'],
+  zoo: ['Zookeeper for a Day', 'Today I am in charge of the zoo in {place}! First I gave the {adj} {animal} a bath with {color} bubbles. Then I fed {num} buckets of {food} to the monkeys, who threw it right at my {body}. The lions were {ing} and the parrots kept yelling {sound}! When I turned around, the penguins had stolen my {thing} and all of the {things}. It was the most {adj} job I ever had. Can I come back tomorrow?'],
+};
+const storyKinds = (story) => [...STORIES[story][1].matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+const storyFields = ({ story, how }) => (how === 'paper' ? [] : storyKinds(story).map((k, i) => ({ key: `${story}${i}`, label: ASK[k][0], hint: ASK[k][1], max: 24 })));
+const missing = (o) => storyFields(o).filter((f) => !String(o[f.key] || '').trim());
+
+function sillyStory(o) {
+  const story = STORIES[o.story] ? o.story : 'school', [title, body] = STORIES[story], kinds = storyKinds(story);
+  const paper = o.how === 'paper';
+  let [out, y] = heading(paper ? 'Silly Story' : title);
+  const left = missing({ ...o, story });
+  if (left.length) { // no peeking: the story stays hidden until every word is in
+    out = heading('Silly Story')[0] + bubbleText(W / 2, 330, left.length === 1 ? '1 word to go!' : `${left.length} words to go!`, 76) + text(W / 2, 400, 'Your story shows up here when they’re all in.', 26, { weight: 400 });
+    left.forEach((f, i) => { out += text(W / 2, 490 + i * 42, f.label, 26, { weight: 400 }); });
+    return page(out);
+  }
+  if (paper) {
+    out += text(W - M, 98, 'Ask a friend for these words first', 22, { anchor: 'end', weight: 400 });
+    kinds.forEach((k, i) => {
+      const x = M + (i % 2) * 380, yy = y + 40 + Math.floor(i / 2) * 50;
+      const label = `${i + 1}. ${ASK[k][0]}`;
+      out += text(x, yy, label, 19, { anchor: 'start', weight: 400 }) + line(x + Math.min(270, textW(label, 19) + 6), yy + 4, x + 360, yy + 4, 2);
+    });
+    y += 40 + Math.ceil(kinds.length / 2) * 50;
+    out += line(M, y, W - M, y, 2, 'stroke-dasharray="9 8"') + text(W / 2, y + 26, 'Fold here. No peeking!', 18, { weight: 400 });
+    y += 82;
+    out += text(M, y, title, 30, { anchor: 'start' });
+    y += 6;
+  }
+  // Flow the story: plain words and filled-in words share lines, and the filled-in ones are underlined.
+  const parts = [];
+  let num = 0;
+  for (const bit of body.split(/(\{\w+\})/)) {
+    if (/^\{/.test(bit)) { parts.push({ fill: paper ? `____${num + 1}____` : String(o[`${story}${num}`]).trim(), glue: false }); num++; }
+    else bit.split(/(\s+)/).filter(Boolean).forEach((w) => parts.push(/^\s/.test(w) ? { space: true } : { word: w }));
+  }
+  const chunks = []; // what must stay together: a filled-in word and the punctuation touching it
+  for (const p of parts) { if (p.space || !chunks.length) chunks.push([]); if (!p.space) chunks[chunks.length - 1].push(p); }
+  const flow = (size) => {
+    const lines = [[]];
+    let used = 0;
+    for (const c of chunks.filter((x) => x.length)) {
+      const w = c.reduce((t, p) => t + textW(p.fill ?? p.word, size) * (p.fill && !paper ? 1.08 : 1), size * 0.34);
+      if (used + w > W - 2 * M && used) { lines.push([]); used = 0; }
+      lines[lines.length - 1].push(c); used += w;
+    }
+    return lines;
+  };
+  let size = paper ? 21 : 26, lines = flow(size); // long words: a little smaller, so it always fits
+  while (size > 14 && y + lines.length * size * 1.78 > H - M - 10) lines = flow(--size);
+  const step = size * 1.78;
+  for (const l of lines) {
+    y += step;
+    out += `<text x="${M}" y="${n(y)}" font-size="${size}" text-anchor="start" fill="#000" stroke="none">${l.map((c) => c.map((p) => (p.fill !== undefined ? `<tspan ${paper ? '' : 'font-weight="700" text-decoration="underline"'}>${esc(p.fill)}</tspan>` : esc(p.word))).join('')).join(' ')}</text>`;
+  }
+  y += 34;
+  if (H - M - y > 130) out += text(M, y + 14, 'Draw the silliest part:', 22, { anchor: 'start', weight: 400 }) + rect(M, y + 30, W - 2 * M, H - M - y - 30, 14, 4);
+  return page(out);
+}
+
+// ---- Connect the dots --------------------------------------------------------------------------
+// Each picture is one closed outline in a 100 × 100 box (M, L, Q and C only) plus the bits already drawn
+// in. Where two pieces of an outline meet there's always a dot, so points and corners stay sharp.
+
+const eye = (x, y, r = 2.2) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#000"/>`;
+const ink = (d) => `<path d="${d}"/>`;
+const OUTLINES = {
+  star: ['Star', `M${Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 21 : 49, a = (i * Math.PI) / 5; return `${(50 + r * Math.sin(a)).toFixed(1)} ${(52 - r * Math.cos(a)).toFixed(1)}`; }).join('L')}`, eye(43, 48) + eye(57, 48) + ink('M42 56Q50 64 58 56')],
+  heart: ['Heart', 'M50 28C42 5 5 8 8 40C10 62 35 78 50 94C65 78 90 62 92 40C95 8 58 5 50 28', eye(40, 42) + eye(60, 42) + ink('M40 54Q50 64 60 54')],
+  fish: ['Fish', 'M5 50Q25 18 55 25Q70 30 80 45L97 22Q90 50 97 78L80 55Q70 70 55 75Q25 82 5 50', eye(23, 43, 2.6) + ink('M36 36Q44 50 36 64M50 42Q56 46 50 51M60 47Q66 51 60 56M50 56Q56 60 50 65M9 53Q14 56 18 54')],
+  whale: ['Whale', 'M6 58C6 30 40 22 62 42Q72 50 81 42L81 32Q68 30 66 16Q80 16 85 26Q90 14 99 16Q98 30 90 34Q94 62 78 76Q60 88 30 84Q6 80 6 58', eye(22, 56, 2.4) + ink('M9 66Q20 74 32 66M48 66Q58 78 64 66M30 24Q30 12 20 12M30 24Q30 12 40 12')],
+  cat: ['Cat', 'M20 8L38 26Q50 22 62 26L80 8Q88 28 86 45Q92 90 50 94Q8 90 14 45Q12 28 20 8', eye(35, 50, 3.4) + eye(65, 50, 3.4) + ink('M46 62L54 62L50 67ZM50 67Q48 76 40 73M50 67Q52 76 60 73M30 64L6 59M30 69L6 72M70 64L94 59M70 69L94 72')],
+  bunny: ['Bunny', 'M36 45Q18 5 30 4Q44 6 46 40Q50 39 54 40Q56 6 70 4Q82 5 64 45Q84 55 80 74Q74 96 50 96Q26 96 20 74Q16 55 36 45', eye(39, 64, 3) + eye(61, 64, 3) + ink('M46 73L54 73L50 78ZM50 78V83M46 83H54V89H46ZM50 83V89M32 14Q36 24 39 36M68 14Q64 24 61 36')],
+  rocket: ['Rocket', 'M50 3Q71 22 69 55L88 72L87 90L66 78L58 78L56 94L50 86L44 94L42 78L34 78L13 90L12 72L31 55Q29 22 50 3', '<circle cx="50" cy="38" r="9"/><circle cx="50" cy="38" r="5.5"/>' + ink('M37 22H63M32 62H68')],
+  dino: ['Dinosaur', 'M3 68Q20 72 28 58Q40 40 58 46Q68 46 70 26Q70 8 84 8Q97 10 96 19Q92 25 82 25Q82 50 76 64L76 92L64 92L63 74Q52 78 42 74L41 92L29 92L28 74Q14 82 3 68', eye(85, 14, 1.8) + ink('M88 21Q92 21 94 18M44 56a3 3 0 1 0 .1 0M56 58a2.4 2.4 0 1 0 .1 0M50 65a2 2 0 1 0 .1 0M66 56a2.4 2.4 0 1 0 .1 0')],
+  butterfly: ['Butterfly', 'M50 32Q60 5 84 8Q99 14 92 38Q86 52 66 52Q88 56 84 76Q74 94 58 78Q52 72 50 64Q48 72 42 78Q26 94 16 76Q12 56 34 52Q14 52 8 38Q1 14 16 8Q40 5 50 32', '<ellipse cx="50" cy="50" rx="2.6" ry="14"/><circle cx="77" cy="26" r="7"/><circle cx="23" cy="26" r="7"/><circle cx="71" cy="70" r="5"/><circle cx="29" cy="70" r="5"/>'],
+  tree: ['Christmas tree', 'M50 3L68 28L60 28L79 52L68 52L91 80L58 80L58 96L42 96L42 80L9 80L32 52L21 52L40 28L32 28L50 3', '<circle cx="50" cy="24" r="3"/><circle cx="42" cy="42" r="3"/><circle cx="58" cy="44" r="3"/><circle cx="50" cy="59" r="3"/><circle cx="32" cy="70" r="3"/><circle cx="67" cy="70" r="3"/>'],
+  snowman: ['Snowman', 'M35 3L65 3L65 20L75 20L75 26L64 26Q74 40 62 50Q88 62 80 82Q74 97 50 97Q26 97 20 82Q12 62 38 50Q26 40 36 26L25 26L25 20L35 20L35 3', eye(44, 34, 1.8) + eye(56, 34, 1.8) + eye(50, 62, 1.8) + eye(50, 72, 1.8) + eye(50, 82, 1.8) + ink('M50 38L62 41L50 42ZM43 45Q50 49 57 45M35 15H65')],
+  duck: ['Duck', 'M8 48Q14 60 36 54Q48 52 46 42Q36 10 60 8Q80 8 80 28L96 34Q92 44 78 42Q74 48 84 58Q96 78 72 90Q40 98 20 86Q4 74 8 48', eye(66, 24, 2.6) + ink('M34 68Q50 60 64 68Q58 84 42 80Q36 76 34 68ZM80 34L90 36')],
+  cupcake: ['Cupcake', 'M20 55Q6 44 20 34Q22 16 40 18Q50 2 60 18Q78 16 80 34Q94 44 80 55L70 95L30 95L20 55', ink('M20 55H80M35 58L40 92M50 58V92M65 58L60 92M34 30L38 33M52 24L55 28M64 34L68 31M28 45L32 42M46 42L50 45M60 47L64 44')],
+  crown: ['Crown', 'M10 88L6 28L28 54L50 12L72 54L94 28L90 88L10 88', '<circle cx="50" cy="66" r="6"/><circle cx="28" cy="70" r="4"/><circle cx="72" cy="70" r="4"/>' + ink('M10 80H90')],
+};
+
+/** An outline as pieces, each a list of points close together. */
+function flatten(d) {
+  const pieces = [];
+  let at = null;
+  for (const [, op, nums] of d.matchAll(/([MLQC])([^MLQC]*)/g)) {
+    const v = nums.trim().split(/\s+/).map(Number);
+    if (op === 'M' || op === 'L') for (let i = 0; i < v.length; i += 2) { const to = [v[i], v[i + 1]]; if (at) pieces.push([at, to]); at = to; }
+    else {
+      const p = [at, ...Array.from({ length: v.length / 2 }, (_, i) => [v[i * 2], v[i * 2 + 1]])];
+      const mix = (pts, t) => (pts.length === 1 ? pts[0] : mix(pts.slice(1).map((b, i) => [pts[i][0] + (b[0] - pts[i][0]) * t, pts[i][1] + (b[1] - pts[i][1]) * t]), t));
+      pieces.push(Array.from({ length: 41 }, (_, i) => mix(p, i / 40)));
+      at = p[p.length - 1];
+    }
+  }
+  return pieces;
+}
+
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/** Exactly `count` numbered dots around a picture, and where each number goes: { dots: [[x, y]], labels, size }. */
+export function connectDots(id, count, rnd) {
+  const s = 7.2, x0 = (W - 100 * s) / 2, y0 = 210, flip = rnd() < 0.5;
+  const pieces = flatten(OUTLINES[id][1]).map((p) => p.map(([x, y]) => [x0 + (flip ? 100 - x : x) * s, y0 + y * s]));
+  const len = pieces.map((p) => p.slice(1).reduce((t, b, i) => t + dist(p[i], b), 0));
+  // Every piece gets one dot (where it starts); the rest go wherever the gaps are widest.
+  const share = pieces.map(() => 1);
+  for (let k = pieces.length; k < count; k++) { let best = 0; len.forEach((l, i) => { if (l / share[i] > len[best] / share[best]) best = i; }); share[best]++; }
+  let dots = pieces.flatMap((p, i) => Array.from({ length: share[i] }, (_, k) => {
+    let left = (len[i] * k) / share[i];
+    for (let j = 1; j < p.length; j++) { const d = dist(p[j - 1], p[j]); if (left <= d) return [p[j - 1][0] + ((p[j][0] - p[j - 1][0]) * left) / (d || 1), p[j - 1][1] + ((p[j][1] - p[j - 1][1]) * left) / (d || 1)]; left -= d; }
+    return p[p.length - 1];
+  }));
+  const from = Math.floor(rnd() * dots.length);
+  dots = [...dots.slice(from), ...dots.slice(0, from)];
+  // Numbers sit just outside the outline, in the first spot that touches no dot and no other number.
+  const size = count <= 25 ? 25 : count <= 45 ? 21 : count <= 75 ? 17 : 14;
+  const area = dots.reduce((t, [x, y], i) => { const [a, b] = dots[(i + 1) % dots.length]; return t + x * b - a * y; }, 0);
+  const labels = [];
+  dots.forEach(([x, y], i) => {
+    const a = dots[(i + dots.length - 1) % dots.length], b = dots[(i + 1) % dots.length];
+    const out = Math.atan2(b[1] - a[1], b[0] - a[0]) + (area > 0 ? -Math.PI / 2 : Math.PI / 2);
+    const w = String(i + 1).length * size * 0.62 + 2, h = size * 0.8;
+    let best = null;
+    for (const far of [0, 5, 10, 16]) for (const turn of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, 3.1]) {
+      const t = out + turn, c = Math.cos(t), q = Math.sin(t);
+      const cx = x + c * (9 + w / 2 + far), cy = y + q * (9 + h / 2 + far);
+      const hits = dots.filter(([p, r]) => Math.abs(p - cx) < w / 2 + 6 && Math.abs(r - cy) < h / 2 + 6).length + labels.filter((l) => Math.abs(l.x - cx) < (l.w + w) / 2 + 2 && Math.abs(l.y - cy) < (l.h + h) / 2 + 2).length;
+      const cost = hits * 100 + far + Math.abs(turn) * 3;
+      if (!best || cost < best.cost) best = { x: cx, y: cy, w, h, cost };
+    }
+    labels.push(best);
+  });
+  return { dots, labels, size, flip, s, x0, y0 };
+}
+
+function dotToDot({ picture = 'surprise', count = '40' }, rnd) {
+  const all = Object.keys(OUTLINES);
+  const pick = all[Math.floor(rnd() * all.length)];
+  const id = OUTLINES[picture] ? picture : pick;
+  const { dots, labels, size, flip, s, x0, y0 } = connectDots(id, Number(count) || 40, rnd);
+  let out = heading(OUTLINES[picture] ? OUTLINES[id][0] : 'What Could It Be?')[0] + text(M, 134, 'Start at 1 and go in order. Then join the last dot back to 1.', 21, { anchor: 'start', weight: 400 });
+  out += `<g transform="translate(${flip ? x0 + 100 * s : x0} ${y0}) scale(${flip ? -s : s} ${s})" stroke-width="0.6">${OUTLINES[id][2]}</g>`;
+  dots.forEach(([x, y], i) => { out += circle(x, y, count === '100' ? 3.6 : 5, 0, '#000') + text(labels[i].x, labels[i].y + size * 0.36, i + 1, size, { weight: i ? 400 : 700 }); });
+  out += circle(dots[0][0], dots[0][1], 9, 2);
+  return page(out);
+}
+
+// ---- Folding card ------------------------------------------------------------------------------
+// One side of one sheet, folded twice. Folding the top half back and then closing it like a book puts the
+// front at the bottom right, the back at the bottom left, and the inside message at the top left, upside down.
+
+const balloon = (x, y, r) => `<ellipse cx="${n(x)}" cy="${n(y)}" rx="${r}" ry="${n(r * 1.2)}" stroke-width="4" fill="#fff"/>` + path(`M${n(x)} ${n(y + r * 1.2)}l-6 10h12zM${n(x)} ${n(y + r * 1.2 + 10)}q-12 30 0 60`);
+const CARDS = {
+  birthday: { label: 'Birthday', front: ['Happy', 'Birthday!'], say: 'I hope your day is as awesome as you are!', art: (x, y) =>
+    path(`M${x - 95} ${y + 95}V${y + 25}Q${x - 95} ${y + 10} ${x - 80} ${y + 10}H${x + 80}Q${x + 95} ${y + 10} ${x + 95} ${y + 25}V${y + 95}ZM${x - 65} ${y + 10}V${y - 40}H${x + 65}V${y + 10}`, 4)
+    + path(`M${x - 95} ${y + 38}q16 26 32 0t32 0t32 0t32 0t32 0t30 0M${x - 65} ${y - 22}q13 20 26 0t26 0t26 0t26 0t26 0`, 4) + line(x - 120, y + 96, x + 120, y + 96, 5)
+    + [-40, 0, 40].map((d) => rect(x + d - 6, y - 84, 12, 44, 2, 3) + path(`M${x + d} ${y - 90}q-11 -12 0 -28q11 16 0 28Z`)).join('') },
+  thanks: { label: 'Thank you', front: ['Thank', 'You!'], say: 'Thank you so much! You made my day.', art: (x, y) =>
+    [[-62, -30, 50], [0, -62, 54], [62, -30, 50]].map(([dx, dy, s]) => path(`M${x + dx} ${y + dy}Q${x + dx * 0.4} ${y + 40} ${x} ${y + 60}`, 4) + flower(x + dx, y + dy, s)).join('')
+    + path(`M${x - 38} ${y + 40}H${x + 38}L${x + 26} ${y + 118}H${x - 26}Z`, 4) + heart(x, y + 78, 15) },
+  love: { label: 'I love you', front: ['I Love', 'You!'], say: 'You are my favorite. I love you!', art: (x, y) => heart(x, y + 10, 100) + heart(x, y + 12, 72) + heart(x - 112, y - 74, 20) + heart(x + 112, y - 74, 20) + heart(x - 108, y + 82, 16) + heart(x + 108, y + 82, 16) },
+  christmas: { label: 'Christmas', front: ['Merry', 'Christmas!'], say: 'Have a very merry Christmas!', art: (x, y) =>
+    path(`M${x} ${y - 88}L${x + 48} ${y - 28}H${x + 28}L${x + 74} ${y + 28}H${x + 48}L${x + 102} ${y + 90}H${x - 102}L${x - 48} ${y + 28}H${x - 74}L${x - 28} ${y - 28}H${x - 48}Z`, 4) + rect(x - 16, y + 90, 32, 28, 0, 4) + star(x, y - 104, 24)
+    + [[0, -44], [-24, 2], [24, 8], [-50, 62], [0, 52], [50, 64]].map(([a, b]) => circle(x + a, y + b, 11, 3)).join('') },
+  well: { label: 'Get well', front: ['Get Well', 'Soon!'], say: 'Feel better soon! I am thinking about you.', art: (x, y) =>
+    Array.from({ length: 12 }, (_, i) => { const a = (i * Math.PI) / 6, p = (r, t) => `${n(x + r * Math.sin(t))} ${n(y + 5 - r * Math.cos(t))}`; return path(`M${p(80, a - 0.17)}L${p(118, a)}L${p(80, a + 0.17)}Z`, 4); }).join('')
+    + circle(x, y + 5, 70, 4) + circle(x - 24, y - 10, 7, 0, '#000') + circle(x + 24, y - 10, 7, 0, '#000') + path(`M${x - 32} ${y + 22}Q${x} ${y + 58} ${x + 32} ${y + 22}`, 4) },
+  yay: { label: 'Congrats', front: ['You', 'Did It!'], say: 'Congratulations! I am so proud of you.', art: (x, y) => balloon(x - 72, y - 30, 40) + balloon(x + 72, y - 30, 40) + balloon(x, y - 52, 46) + star(x, y - 50, 26) + heart(x - 72, y - 30, 16) + heart(x + 72, y - 30, 16) + star(x, y + 78, 36) },
+};
+
+function foldCard({ kind = 'birthday', inside = 'mine', message = '' }, rnd) {
+  const c = CARDS[kind] || CARDS.birthday, cx = 630;
+  const tick = 'stroke-dasharray="7 7"';
+  let out = line(20, 550, 60, 550, 1.5, tick) + line(W - 60, 550, W - 20, 550, 1.5, tick) + line(425, 20, 425, 60, 1.5, tick) + line(425, H - 60, 425, H - 20, 1.5, tick);
+  // Front
+  const big = (s) => Math.min(66, Math.floor((62 * 310) / textW(s, 62)));
+  out += rect(462, 588, 336, 460, 18, 3) + bubbleText(cx, 660, c.front[0], big(c.front[0])) + bubbleText(cx, 1010, c.front[1], big(c.front[1])) + c.art(cx, 812);
+  // Little shapes in the corners of the front, new each time
+  const bits = [heart, star, flower];
+  for (const [x, y] of [[492, 696], [768, 696], [492, 926], [768, 926]]) out += bits[Math.floor(rnd() * 3)](x, y, 13 + rnd() * 5);
+  // Back
+  out += heart(212, 985, 16) + text(212, 1030, 'Handmade for you', 15, { weight: 400 });
+  // Inside, upside down so it reads the right way once folded
+  let msg = '';
+  if (inside === 'lines') msg = Array.from({ length: 7 }, (_, i) => line(-140, -130 + i * 44, 140, -130 + i * 44, 2)).join('');
+  else {
+    const { size, lines } = fitText(message.trim() || c.say, 285, 330, 34);
+    msg = lines.map((l, i) => text(0, (i - (lines.length - 1) / 2) * size * 1.3 + size * 0.35, l, size, { weight: 400 })).join('');
+  }
+  out += `<g transform="translate(220 285) rotate(180)">${msg}${heart(0, 200, 14)}${heart(0, -205, 14)}</g>`;
+  return page(out);
+}
+
+// ---- Mini book ---------------------------------------------------------------------------------
+// One sheet, sideways, in eight boxes: folded, with one cut in the middle, it's an 8-page book.
+//   top row, upside down:  7 6 5 4
+//   bottom row:            8 1 2 3     (1 = front cover, 8 = back cover; the cut is between 1|6 and 2|5)
+
+/** A page that's designed sideways (11 × 8.5). Printed turned; previewSheet() shows it upright. */
+const TURN = `<g transform="translate(${W} 0) rotate(90)">`;
+const widePage = (body) => page(`${TURN}${body}</g>`);
+
+export const BOOK = [[7, 6, 5, 4], [8, 1, 2, 3]];
+const BOOKS = {
+  story: { cover: 'My Story', pages: ['Once upon a time…', 'One day…', 'Then suddenly…', 'Oh no!', 'So they decided to…', 'In the end…'] },
+  facts: { cover: 'My Fact Book', pages: ['What it is:', 'What it looks like:', 'Where you find it:', 'Something amazing:', 'Something funny:', 'My favorite part:'] },
+  comic: { cover: 'My Comic', pages: ['', '', '', '', '', ''] },
+  blank: { cover: 'My Book', pages: ['', '', '', '', '', ''] },
+};
+
+function miniBook({ kind = 'story', title = '' }) {
+  const b = BOOKS[kind] || BOOKS.story, pw = H / 4, ph = W / 2, w = pw - 60, h = ph - 64;
+  const fold = 'stroke-dasharray="4 8"';
+  // One little page, drawn around its own middle.
+  const little = (no) => {
+    const l = -w / 2, t = -h / 2;
+    if (no === 1) {
+      const { size, lines } = fitText(title.trim() || b.cover, w - 24, 116, 42, 16);
+      return rect(l, t, w, h, 14, 4) + lines.map((s, i) => bubbleText(0, t + 22 + size + i * size * 1.2, s, size)).join('') + rect(l + 16, t + 160, w - 32, h - 176, 10, 2.5);
+    }
+    if (no === 8) return bubbleText(0, -40, 'The End', 44) + [-2, -1, 0, 1, 2].map((i) => star(i * 38, 40, 16)).join('') + text(0, 92, 'Color the stars to rate it!', 14, { weight: 400 });
+    const foot = text(0, h / 2 + 8, no, 15, { weight: 400 });
+    if (kind === 'blank') return foot;
+    if (kind === 'comic') return rect(l, t, w, h / 2 - 16, 4, 4) + rect(l, 0, w, h / 2 - 16, 4, 4) + foot;
+    return rect(l, t, w, 178, 10, 3) + text(l, t + 212, b.pages[no - 2], 18, { anchor: 'start' }) + [0, 1, 2, 3].map((i) => line(l, t + 246 + i * 32, l + w, t + 246 + i * 32, 1.8)).join('') + foot;
+  };
+  let out = '';
+  BOOK.forEach((row, r) => row.forEach((no, c) => { out += `<g transform="translate(${n((c + 0.5) * pw)} ${n((r + 0.5) * ph)})${r ? '' : ' rotate(180)'}">${little(no)}</g>`; }));
+  for (const c of [1, 2, 3]) out += line(c * pw, 24, c * pw, W - 24, 1, fold);
+  out += line(24, ph, pw, ph, 1, fold) + line(3 * pw, ph, H - 24, ph, 1, fold) + line(pw, ph, 3 * pw, ph, 4, 'stroke-dasharray="16 10"');
+  out += `<rect x="${H / 2 - 38}" y="${ph - 11}" width="76" height="22" fill="#fff" stroke="none"/>` + text(H / 2, ph + 6, 'cut here', 16);
+  return widePage(out);
+}
+
 // ---- The list ----------------------------------------------------------------------------------
 
 export const SHEETS = [
@@ -463,10 +743,26 @@ export const SHEETS = [
     { key: 'shape', label: 'Shape', def: 'square', choices: [['square', 'Square'], ['circle', 'Circle'], ['heart', 'Heart'], ['star', 'Star'], ['diamond', 'Diamond'], ['honeycomb', 'Honeycomb']] },
     { key: 'level', label: 'How hard?', def: 'medium', choices: [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['expert', 'Super hard']] }] },
   { id: 'words', icon: '🔎', title: 'Word search', blurb: '16 themes, new words every time', group: 'Games', make: wordSearch, fresh: true,
-    text: { key: 'words', when: ['theme', 'mine'], label: 'Your words (3 to 12 letters each)', hint: 'pizza, puppy, soccer' }, options: [
+    fields: (o) => (o.theme === 'mine' ? [{ key: 'words', label: 'Your words (3 to 12 letters each)', hint: 'pizza, puppy, soccer', max: 200, long: true }] : []), options: [
       { key: 'theme', label: 'Words about', def: 'surprise', choices: THEMES },
       { key: 'level', label: 'How hard?', def: 'easy', choices: [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['expert', 'Super hard']] },
       { key: 'way', label: 'Words can go', def: 'straight', choices: [['straight', 'Across & down'], ['all', 'Any way, even backwards']] }] },
+  { id: 'connect', icon: '✳️', title: 'Connect the dots', blurb: 'Find the hidden picture', group: 'Games', make: dotToDot, fresh: true, options: [
+    { key: 'picture', label: 'Picture', def: 'surprise', choices: [['surprise', '🎁 Surprise'], ...Object.entries(OUTLINES).map(([id, [name]]) => [id, name])] },
+    { key: 'count', label: 'How many dots?', def: '40', choices: [['20', '20'], ['40', '40'], ['70', '70'], ['100', '100']] }] },
+  { id: 'silly', icon: '🤪', title: 'Silly story', blurb: 'Pick words, get a goofy story', group: 'Games', make: sillyStory, fields: storyFields,
+    ready: (o) => (missing(o).length ? 'Fill in all the words first ✏️' : ''), options: [
+      { key: 'story', label: 'Story', def: 'school', choices: [['school', 'School'], ['dragon', 'Pet dragon'], ['pizza', 'Pizza'], ['space', 'Space'], ['sleepover', 'Sleepover'], ['hero', 'Superhero'], ['party', 'Birthday'], ['zoo', 'Zoo']] },
+      { key: 'how', label: 'Fill in the words', def: 'screen', choices: [['screen', 'Here'], ['paper', 'On paper, with a friend']] }] },
+  { id: 'card', icon: '💌', title: 'Card', blurb: 'Fold it, color it, give it', group: 'Make & write', make: foldCard, fresh: true,
+    fields: (o) => (o.inside === 'mine' ? [{ key: 'message', label: 'Your message (or leave it for ours)', hint: CARDS[o.kind].say, max: 160, long: true }] : []),
+    how: ['Fold the top half back, behind the page.', 'Fold it in half again, like a book, with the picture on the front.'], options: [
+      { key: 'kind', label: 'What’s it for?', def: 'birthday', choices: Object.entries(CARDS).map(([id, c]) => [id, c.label]) },
+      { key: 'inside', label: 'Inside', def: 'mine', choices: [['mine', 'Type a message'], ['lines', 'Lines to write on']] }] },
+  { id: 'book', icon: '📖', title: 'Mini book', blurb: 'One page folds into 8', group: 'Make & write', make: miniBook, wide: true,
+    fields: () => [{ key: 'title', label: 'Title (if you want one)', hint: 'The Lost Sock', max: 40 }],
+    how: ['Fold it into 8 boxes along the dotted lines, then open it flat.', 'Fold it in half the short way and cut the thick dashed line in the middle.', 'Open it, then fold it in half the long way with the pages on the outside.', 'Push the two ends together so the middle pops open, then wrap the pages around so the cover is in front.'], options: [
+      { key: 'kind', label: 'Kind of book', def: 'story', choices: [['story', 'Story'], ['facts', 'Fact book'], ['comic', 'Comic'], ['blank', 'Blank pages']] }] },
   { id: 'fortune', icon: '🔮', title: 'Fortune teller', blurb: 'Cut, fold and ask it', group: 'Make & write', make: fortuneTeller, options: [
     { key: 'fill', label: 'Fortunes', def: 'ready', choices: [['ready', 'Filled in'], ['blank', 'Write my own']] }] },
   { id: 'bookmarks', icon: '🔖', title: 'Bookmarks', blurb: 'Four to color and cut out', group: 'Make & write', make: bookmarks, fresh: true, options: [] },
@@ -483,6 +779,9 @@ export function drawSheet(sheet, opts = {}, seed = 1) {
   const full = Object.fromEntries(sheet.options.map((o) => [o.key, o.def]));
   return sheet.make({ ...full, ...opts }, seeded(seed));
 }
+
+/** What to show on screen: the same page, except a sideways one is shown the right way up. */
+export const previewSheet = (sheet, svg) => (sheet.wide ? svg.replaceAll(`viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"`, `viewBox="0 0 ${H} ${W}" width="${H}" height="${W}"`).replace(`<rect width="${W}" height="${H}" fill="#fff"/>`, `<rect width="${H}" height="${W}" fill="#fff"/>`).replace(TURN, '<g>') : svg);
 
 /**
  * A dot picture: the drawing as a grid of circles. Dots on the picture get a thick ring and the rest a

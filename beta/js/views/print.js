@@ -2,12 +2,12 @@
 // at the printer. #/print/draw is the AI drawing tool (type an idea → preview → Print or Try again) and
 // #/print/<sheet> is one ready-made sheet (sheets.js) with its choices, live preview and Print.
 //
-// Nobody's name is asked for or kept: a page is just a page. What was typed and picked lives in this module, not the page, so a repaint (another phone synced, a
-// new minute) never loses it. printing.js does the talking to the drawing helper and the printer.
+// Nobody's name is asked for or kept: a page is just a page. What was typed and picked lives in this
+// module, not the page, so a repaint (another phone synced, a new minute) never loses it. printing.js does the talking to the drawing helper and the printer.
 
 import { isPreview } from '../cloud.js';
 import { card, hero, header, toast } from '../ui.js';
-import { SHEETS, sheetById, drawSheet } from '../sheets.js';
+import { SHEETS, sheetById, drawSheet, previewSheet } from '../sheets.js';
 import { svgUrl, sheetPng, drawingPng, drawingDots, askForDrawing, getDrawing, sendToPrinter, printQueue, printHere, explain } from '../printing.js';
 import { esc } from '../util.js';
 
@@ -132,9 +132,11 @@ function poll() {
 const stateOf = (s) => (sheets[s.id] ||= { opts: Object.fromEntries(s.options.map((o) => [o.key, o.def])), seed: newSeed() });
 const svgOf = (s) => { const st = stateOf(s); return drawSheet(s, st.opts, st.seed); };
 
+const shownOf = (s) => svgUrl(previewSheet(s, svgOf(s)));
+
 function sheetView(s) {
   const st = stateOf(s);
-  const t = s.text && (!s.text.when || st.opts[s.text.when[0]] === s.text.when[1]) ? s.text : null;
+  const fields = s.fields?.(st.opts) || [];
   return `
   ${back('#/print', 'Print station')}
   <div class="sheet-title-row"><span aria-hidden="true">${s.icon}</span><h1 class="headline">${esc(s.title)}</h1></div>
@@ -142,11 +144,12 @@ function sheetView(s) {
   <div class="sheet-page">
     <div class="sheet-opts">
       ${s.options.map((o) => `<div class="opt"><span class="opt-l">${esc(o.label)}</span>${pills(o.key, o.choices, st.opts[o.key])}</div>`).join('')}
-      ${t ? `<div class="opt"><label class="opt-l" for="sheet-text">${esc(t.label)}</label><textarea id="sheet-text" data-key="${t.key}" rows="2" maxlength="200" placeholder="${esc(t.hint)}">${esc(st.opts[t.key] || '')}</textarea></div>` : ''}
+${fields.length ? `<div class="opt fields">${fields.map((f, i) => { const at = `id="f${i}" data-field="${esc(f.key)}" maxlength="${f.max}" placeholder="${esc(f.hint)}" autocomplete="off"`; const v = esc(st.opts[f.key] || ''); return `<div class="field"><label class="opt-l" for="f${i}">${esc(f.label)}</label>${f.long ? `<textarea ${at} rows="2">${v}</textarea>` : `<input type="text" ${at} enterkeyhint="${i < fields.length - 1 ? 'next' : 'done'}" value="${v}">`}</div>`; }).join('')}</div>` : ''}
       ${s.fresh ? '<button class="btn wide" data-fresh>🎲 Make a different one</button>' : ''}
       <div class="print-actions">${printButtons()}</div>
     </div>
-    ${paper(svgUrl(svgOf(s)), `${s.title} page`)}
+    <div class="sheet-show">${paper(shownOf(s), `${s.title} page`)}
+      ${s.how ? `<div class="how"><b>How to fold it</b><ol>${s.how.map((h) => `<li>${esc(h)}</li>`).join('')}</ol></div>` : ''}</div>
   </div>`;
 }
 
@@ -170,10 +173,17 @@ export function mount(root, rerender, [what, arg] = []) {
 
   root.addEventListener('input', (e) => {
     if (e.target.id === 'idea') draw.idea = e.target.value;
-    if (e.target.id === 'sheet-text' && sheet) {
-      stateOf(sheet).opts[e.target.dataset.key] = e.target.value;
-      root.querySelector('.paper img').src = svgUrl(svgOf(sheet)); // don't repaint the box she's typing in
+    if (e.target.dataset.field && sheet) {
+      stateOf(sheet).opts[e.target.dataset.field] = e.target.value;
+      root.querySelector('.paper img').src = shownOf(sheet); // don't repaint the box she's typing in
     }
+  });
+
+  root.addEventListener('keydown', (e) => { // Enter goes to the next box, then puts the keyboard away
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || !e.target.dataset.field) return;
+    e.preventDefault();
+    const boxes = [...root.querySelectorAll('input[data-field]')], next = boxes[boxes.indexOf(e.target) + 1];
+    if (next) next.focus(); else e.target.blur();
   });
 
   root.addEventListener('click', async (e) => {
@@ -191,6 +201,8 @@ export function mount(root, rerender, [what, arg] = []) {
 }
 
 async function printPage(btn, sheet, here) {
+  const wait = sheet?.ready?.(stateOf(sheet).opts);
+  if (wait) { toast(wait); [...document.querySelectorAll('input[data-field]')].find((x) => !x.value.trim())?.focus(); return; }
   if (busy) return; // a double tap prints once
   busy = true;
   const was = btn.textContent;
