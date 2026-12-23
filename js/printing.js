@@ -13,7 +13,7 @@ import { uid } from './util.js';
 
 /** Whose device this is (from their link), so parents can see who printed what. Nobody is asked. */
 const who = () => me()?.id || null;
-import { W, H, DOT_COLS, DOT_ROWS, SAMPLES, dotPage } from './sheets.js';
+import { W, H, SAMPLES, dotPage, dotGrid } from './sheets.js';
 
 const DPI = 300;
 const PX_W = 8.5 * DPI, PX_H = 11 * DPI; // 8.4 MP, inside iPhone's canvas limit
@@ -64,21 +64,23 @@ function fit(ctx, img, x, y, w, h) {
   ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
 }
 
-/** A sheet's SVG → a print-ready PNG (Blob). `picture` fills the sheet's spot: { src, slot, wide, color }. */
+/** A sheet's SVG → a print-ready PNG (Blob). `picture` fills the sheet's spot (or spots): { src, slot, wide, color }. */
 export async function sheetPng(svg, picture) {
   const img = await loadImage(svgUrl(svg));
   const [c, ctx] = whiteCanvas();
   ctx.drawImage(img, 0, 0, PX_W, PX_H);
   clean(ctx, 'lines');
   if (picture) {
-    const pic = await loadImage(picture.src), u = PX_W / W, { x, y, w, h } = picture.slot;
-    ctx.save();
-    ctx.scale(u, u);
-    if (picture.wide) { ctx.translate(W, 0); ctx.rotate(Math.PI / 2); } // the same turn as widePage() in sheets.js
-    fit(ctx, pic, x, y, w, h);
-    ctx.restore();
-    const box = picture.wide ? [W - y - h, x, h, w] : [x, y, w, h];
-    clean(ctx, picture.color ? 'picture' : 'black', ...box.map((v) => Math.round(v * u)));
+    const pic = await loadImage(picture.src), u = PX_W / W;
+    for (const { x, y, w, h } of [picture.slot].flat()) {
+      ctx.save();
+      ctx.scale(u, u);
+      if (picture.wide) { ctx.translate(W, 0); ctx.rotate(Math.PI / 2); } // the same turn as widePage() in sheets.js
+      fit(ctx, pic, x, y, w, h);
+      ctx.restore();
+      const box = picture.wide ? [W - y - h, x, h, w] : [x, y, w, h];
+      clean(ctx, picture.color ? 'picture' : 'black', ...box.map((v) => Math.round(v * u)));
+    }
   }
   return finish(c);
 }
@@ -95,9 +97,9 @@ export async function drawingPng(src, color = false) {
 }
 
 /** An AI drawing → the dot page SVG: measure how much ink falls on each dot. */
-export async function drawingDots(src) {
+export async function drawingDots(src, level) {
   const img = await loadImage(src);
-  const k = 8, w = DOT_COLS * k, h = DOT_ROWS * k;
+  const [cols, rows] = dotGrid(level), k = 8, w = cols * k, h = rows * k;
   const [, ctx] = whiteCanvas(w, h);
   fit(ctx, img, 0, 0, w, h);
   const p = ctx.getImageData(0, 0, w, h).data;
@@ -105,7 +107,7 @@ export async function drawingDots(src) {
     let dark = 0;
     for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) if (p[((row * k + y) * w + col * k + x) * 4] < 140) dark++;
     return dark / (k * k);
-  });
+  }, cols, rows);
 }
 
 const MAX_PNG = 5.8e6; // ec_print_add takes 8,000,000 characters of base64
@@ -138,6 +140,7 @@ const toBase64 = (blob) => new Promise((resolve, reject) => {
 
 const WHY = {
   'draw-limit': 'That’s all the drawings for today. More tomorrow!',
+  gone: 'That picture is too old to change. Make a new one!',
   'print-limit': 'That’s all the printing for today. More tomorrow!',
   'not-ready': 'The drawing helper isn’t hooked up yet. The other pages work!',
   asleep: 'The drawing computer is asleep. Try again in a bit.',
@@ -158,23 +161,29 @@ function checked(r) {
 
 let fakeDrawings = {};
 
-/** Ask for a drawing; resolves its id. The id is made here, so a retry can't pay for two pictures. */
-export async function askForDrawing({ idea, style, detail, shape = 'tall' }) {
+const FAKE_ANSWERS = {
+  words: { title: 'Horse', items: 'SADDLE PONY GALLOP HAY BARN MANE HOOF TROT STABLE CARROT BRIDLE FOAL RIDER FENCE MEADOW APPLE BRUSH TAIL REINS JUMP'.split(' ') },
+  fortunes: { title: 'Dragons', items: ['A dragon will share a snack', 'You will ride above the clouds', 'Your roar is getting louder', 'A shiny treasure is near', 'Toast will be extra toasty', 'A baby dragon likes you', 'You are brave and kind', 'Yes! Says the dragon'] },
+  story: { title: 'The Hamster Bus', body: 'One {adj} morning our bus driver was a {animal} named Captain {food}. The horn went {sound}! We drove past {place} with {num} {things} on the roof. Everyone was {ing} in their seats. My {body} got stuck to the {color} window. “Next stop, the {thing}!” said the driver. Best ride ever!' },
+};
+
+/** Ask for a drawing, a change to one (`from`), or an answer in words; resolves its id. The id is made here, so a retry can't pay twice. */
+export async function askForDrawing({ idea, style, detail, shape = 'tall', words = '', from = null }) {
   const id = uid();
-  if (isPreview()) { fakeDrawings[id] = { at: Date.now(), n: Object.keys(fakeDrawings).length, color: style === 'color' }; return id; }
-  checked(await notYet('not-ready', rpc('ec_draw', { p_id: id, p_idea: idea, p_style: style, p_detail: detail, p_shape: shape, p_who: who() })));
+  if (isPreview()) { fakeDrawings[id] = { at: Date.now(), n: Object.keys(fakeDrawings).length, color: style === 'color', answer: FAKE_ANSWERS[style] }; return id; }
+  checked(await notYet('not-ready', rpc('ec_draw', { p_id: id, p_idea: idea, p_style: style, p_detail: detail, p_shape: shape, p_who: who(), ...(words && { p_words: words }), ...(from && { p_from: from }) })));
   return id;
 }
 
-/** { status: 'drawing' | 'ready' | 'no' | 'failed', image?: data URL, note? }. */
+/** { status: 'drawing' | 'ready' | 'no' | 'failed', image?: data URL, answer?, note? }. */
 export async function getDrawing(id) {
   if (isPreview()) {
     const f = fakeDrawings[id];
-    return !f ? { status: 'failed' } : Date.now() - f.at < 3500 ? { status: 'drawing' } : { status: 'ready', image: svgUrl(f.color ? SAMPLES[f.n % SAMPLES.length].replace('stroke="#000"', 'stroke="#7a3fc4"') : SAMPLES[f.n % SAMPLES.length]) };
+    return !f ? { status: 'failed' } : Date.now() - f.at < 3500 ? { status: 'drawing' } : f.answer ? { status: 'ready', answer: f.answer } : { status: 'ready', image: svgUrl(f.color ? SAMPLES[f.n % SAMPLES.length].replace('stroke="#000"', 'stroke="#7a3fc4"') : SAMPLES[f.n % SAMPLES.length]) };
   }
   const d = await rpc('ec_drawing', { p_id: id });
   if (!d) return { status: 'failed' };
-  return { status: d.status, note: d.note, image: d.image ? `data:image/png;base64,${d.image}` : null };
+  return { status: d.status, note: d.note, answer: d.answer, image: d.image ? `data:image/png;base64,${d.image}` : null };
 }
 
 /** For Parent management: the newest pages and drawings, with whose device asked. */

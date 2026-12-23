@@ -10,7 +10,7 @@ import (
 )
 
 // A var so tests can build other versions. Bump it for every release.
-var version = "1.2.1"
+var version = "1.3.0"
 
 const (
 	pollGap  = 5 * time.Second
@@ -277,6 +277,8 @@ func (e *Engine) drawFor(ctx context.Context, printerKey string, a Ask) {
 		body["p_status"] = "failed"
 	case d.No:
 		body["p_status"], body["p_note"] = "no", d.Note
+	case d.Answer != nil:
+		body["p_answer"] = d.Answer
 	default:
 		body["p_image"], body["p_prompt"] = base64.StdEncoding.EncodeToString(d.PNG), d.Prompt
 	}
@@ -308,6 +310,8 @@ func (e *Engine) Draw(ctx context.Context, a Ask) (Drawing, error) {
 	e.drawErr, e.drawHold = "", time.Time{}
 	if d.No {
 		logf("An idea was turned down as not right for kids.")
+	} else if d.Answer != nil {
+		logf("Wrote the words for a page (about %.2f¢).", spent*100)
 	} else {
 		logf("Made a drawing in %d seconds (about %.1f¢).", int(time.Since(start).Seconds()), spent*100)
 	}

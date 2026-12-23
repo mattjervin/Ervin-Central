@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { SHEETS, drawSheet, seeded, buildMaze, buildWordSearch, cleanWords, pickWords, dotPage, connectDots, BOOK, previewSheet } from '../js/sheets.js';
+import { SHEETS, drawSheet, seeded, buildMaze, buildWordSearch, cleanWords, pickWords, dotPage, connectDots, BOOK, previewSheet, LEVELS, DOT_LEVEL, dotGrid, cleanAnswer } from '../js/sheets.js';
 import { isLocalHost, isPreview } from '../js/cloud.js';
 import { isBeta, liveBase } from '../js/util.js';
 import { shareUrl } from '../js/views/grandparents.js';
@@ -42,7 +42,7 @@ test('word search themes pick different words each time, and harder means more l
   const sheet = SHEETS.find((s) => s.id === 'words');
   const letters = (level) => drawSheet(sheet, { theme: 'space', level }, 4).match(/monospace/g).length;
   assert.deepEqual(['easy', 'medium', 'hard', 'expert'].map(letters), [100, 196, 324, 484]);
-  for (const [theme] of sheet.options[0].choices.filter(([v]) => !['surprise', 'mine'].includes(v))) {
+  for (const [theme] of sheet.options[0].choices.filter(([v]) => !['surprise', 'ask', 'mine'].includes(v))) {
     const a = pickWords(theme, 15, 22, seeded(1)), b = pickWords(theme, 15, 22, seeded(2));
     assert.equal(new Set(a).size, 15, theme);
     assert.notDeepEqual(a, b, theme);
@@ -74,13 +74,39 @@ test('ready-made sheets use color, and "Just black" has none', () => {
 });
 
 test('a described picture has a spot on the paper, empty until it is drawn', () => {
-  for (const s of SHEETS.filter((x) => x.picture)) {
+  for (const s of SHEETS.filter((x) => x.picture?.slot)) {
     const pick = s.options.find((o) => o.key === s.picture.key).choices.find(([v]) => s.picture.on({ [s.picture.key]: v }))[0];
-    const [pw, ph] = s.wide ? [1100, 850] : [850, 1100], { x, y, w, h } = s.picture.slot;
-    assert.ok(x >= 25 && y >= 25 && x + w <= pw - 25 && y + h <= ph - 25, s.id);
+    const [pw, ph] = s.wide ? [1100, 850] : [850, 1100];
+    for (const { x, y, w, h } of [s.picture.slot].flat()) assert.ok(x >= 25 && y >= 25 && x + w <= pw - 25 && y + h <= ph - 25, s.id);
     assert.match(drawSheet(s, { [s.picture.key]: pick }, 1), /goes here/, s.id);
     assert.doesNotMatch(drawSheet(s, { [s.picture.key]: pick, picture: true }, 1), /goes here/, s.id);
   }
+});
+
+test('the picture on a card fills its quarter of the page, and its words go into the picture', () => {
+  const { slot, words } = SHEETS.find((s) => s.id === 'card').picture;
+  assert.ok((slot.w * slot.h) / (425 * 550) > 0.8);
+  assert.equal(words.def({ kind: 'christmas' }), 'Merry Christmas!');
+});
+
+test('levels have the same names everywhere, and each one is harder than the last', () => {
+  for (const s of SHEETS) for (const o of s.options.filter((x) => x.key === 'level')) assert.deepEqual(o.choices.map(([v]) => v), LEVELS.map(([v]) => v), s.id);
+  const size = (id, level) => drawSheet(SHEETS.find((s) => s.id === id), { level }, 3).match(/<(path|line|circle|text)/g).length;
+  for (const id of ['mandala', 'maze', 'words', 'connect', 'dots', 'bookmarks']) { const n = LEVELS.map(([v]) => size(id, v)); assert.ok(n.every((x, i) => !i || x > n[i - 1]), `${id}: ${n}`); }
+  assert.deepEqual(dotGrid('medium'), [44, 54]);
+});
+
+test('answers from ChatGPT are tidied, or refused when they would not fit', () => {
+  const items = 'horse, PONY-tail saddle hay! mane ab supercalifragilistic barn trot foal hoof reins'.split(' ');
+  assert.deepEqual(cleanAnswer('words', { title: 'Horse Word Search', items }).items, ['HORSE', 'PONYTAIL', 'SADDLE', 'HAY', 'MANE', 'BARN', 'TROT', 'FOAL', 'HOOF', 'REINS']);
+  assert.equal(cleanAnswer('words', { title: 'x', items: ['CAT'] }), null);
+  assert.equal(cleanAnswer('fortunes', { items: ['a'] }), null);
+  for (const bad of [null, {}, { body: 'No blanks here.' }, { body: '{adj} '.repeat(30) }, { title: 'x', body: '{adj} {ing} {food} {num} {thing} {oops' }]) assert.equal(cleanAnswer('story', bad), null);
+  assert.match(cleanAnswer('story', { title: 't', body: '{ADJ} {ing} {food} {num} {spaceship}' }).body, /^\{adj\}.*\{thing\}$/);
+  const words = SHEETS.find((s) => s.id === 'words'), fortune = SHEETS.find((s) => s.id === 'fortune');
+  assert.match(drawSheet(words, { theme: 'ask' }, 1), /What should your words/);
+  assert.match(drawSheet(words, { theme: 'ask', answer: cleanAnswer('words', { title: '<Horse>', items }) }, 1), /&lt;Horse&gt; Word Search/);
+  assert.match(drawSheet(fortune, { fill: 'ask', answer: { items: Array(8).fill('Dragons <3 you') } }, 1), /&lt;3/);
 });
 
 test('dot pages ring the picture and leave the rest thin', () => {
@@ -131,7 +157,7 @@ test('Print Station never asks for or stores who printed something', async () =>
 
 test('connect the dots: every picture has exactly the dots it says, and no number sits on anything', () => {
   const { options } = SHEETS.find((s) => s.id === 'connect');
-  const [pictures, counts] = ['picture', 'count'].map((k) => options.find((o) => o.key === k).choices.map(([v]) => v).filter((v) => v !== 'surprise'));
+  const pictures = options.find((o) => o.key === 'picture').choices.map(([v]) => v).filter((v) => v !== 'surprise'), counts = Object.values(DOT_LEVEL);
   for (const id of pictures) for (const count of counts) for (const seed of [1, 2, 3, 4]) {
     const name = `${id} ${count} #${seed}`, { dots, labels } = connectDots(id, Number(count), seeded(seed));
     assert.equal(dots.length, Number(count), name);
@@ -147,8 +173,10 @@ const lowest = (svg) => Math.max(...[...svg.matchAll(/<text [^>]*? y="([\d.]+)"/
 
 test('silly stories stay hidden until every word is in, then use them all, and always fit the page', () => {
   const sheet = SHEETS.find((s) => s.id === 'silly');
+  const answer = cleanAnswer('story', { title: 'The Day It Rained Tacos', body: `One {adj} day {things} fell from the sky. ${'We all ran to {place} with {num} {animal} friends, {ing} and yelling {sound}! '.repeat(2)}My {body} was {color}.` });
+  assert.ok(sheet.ready({ story: 'ask', how: 'screen' }), 'nothing to print before the story is written');
   for (const [story] of sheet.options[0].choices) {
-    const opts = { story, how: 'screen' }, fields = sheet.fields(opts);
+    const opts = { story, how: 'screen', answer }, fields = sheet.fields(opts);
     assert.ok(fields.length >= 8, story);
     assert.ok(sheet.ready(opts));
     assert.match(drawSheet(sheet, opts), /words to go!/);
@@ -157,8 +185,8 @@ test('silly stories stay hidden until every word is in, then use them all, and a
     const svg = drawSheet(sheet, opts);
     fields.forEach((f, i) => assert.ok(svg.includes(`&lt;WMWMWMWMWMWMWMWMWMWM${i}`), `${story}: word ${i + 1}`));
     assert.ok(lowest(svg) < 1050, `${story} fits with long words`);
-    const paper = drawSheet(sheet, { story, how: 'paper' });
-    assert.equal(sheet.fields({ story, how: 'paper' }).length, 0);
+    const paper = drawSheet(sheet, { story, how: 'paper', answer });
+    assert.equal(sheet.fields({ story, how: 'paper', answer }).length, 0);
     fields.forEach((_, i) => assert.ok(paper.includes(`____${i + 1}____`), `${story}: blank ${i + 1}`));
     assert.ok(lowest(paper) < 1050, `${story} fits on paper`);
   }

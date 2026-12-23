@@ -30,7 +30,9 @@ type Shared struct {
 	// The wording ChatGPT gets. What isn't right for kids is fixed in openai.go, on purpose.
 	PromptPage     string `json:"promptPage"`
 	PromptSimple   string `json:"promptSimple"`
+	PromptMedium   string `json:"promptMedium"`
 	PromptDetailed string `json:"promptDetailed"`
+	PromptExpert   string `json:"promptExpert"`
 	PromptColor    string `json:"promptColor"`
 	PromptDots     string `json:"promptDots"`
 	IdeaNotes      string `json:"ideaNotes"`
@@ -38,7 +40,7 @@ type Shared struct {
 
 func defaults() Shared {
 	return Shared{KeepAwake: true, Autostart: true, Model: models[0], Quality: "medium", CheckModel: "gpt-6-luna", MonthlyCap: 10, Names: []string{},
-		PromptPage: promptPage, PromptSimple: promptSimple, PromptDetailed: promptDetailed, PromptColor: promptColor, PromptDots: promptDots}
+		PromptPage: promptPage, PromptSimple: promptSimple, PromptMedium: promptMedium, PromptDetailed: promptDetailed, PromptExpert: promptExpert, PromptColor: promptColor, PromptDots: promptDots}
 }
 
 // Config is what config.json holds. The two keys are encrypted for this Windows user (DPAPI) before

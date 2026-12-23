@@ -3,7 +3,7 @@
 -- Safe to re-run. Same rules as the rest of the schema: no table grants, phones call ec_* with their
 -- device key, every function is security definer with an empty search_path.
 --
--- Nobody's name is stored with a drawing or a page, and the daily limits are for the whole family.
+-- Nobody is asked who they are, and the daily limits are for the whole family.
 --
 --   drawings    one row per AI drawing: idea → Print Center on the Windows PC has ChatGPT draw it → image
 --   print_jobs  finished letter-size PNGs waiting for the printer PC
@@ -37,6 +37,17 @@ alter table ervin_central.drawings drop constraint if exists drawings_style_chec
 alter table ervin_central.drawings add constraint drawings_style_check check (style in ('page', 'color', 'dots'));
 -- 2026-12-22: whose device asked (their home-screen link; js/data.js me()). Nobody is asked, and the PC never gets it with a drawing.
 alter table ervin_central.drawings add column if not exists who text;
+-- 2026-12-23: four levels, words written into the picture, changing a picture, and answers that are
+-- words instead of a picture (a word list, a silly story, fortunes).
+alter table ervin_central.drawings add column if not exists words text;
+alter table ervin_central.drawings add column if not exists from_id text;   -- the drawing this one changes
+alter table ervin_central.drawings add column if not exists answer jsonb;   -- { title, items, body } for the word styles
+alter table ervin_central.drawings drop constraint if exists drawings_style_check;
+alter table ervin_central.drawings add constraint drawings_style_check check (style in ('page', 'color', 'dots', 'words', 'story', 'fortunes'));
+alter table ervin_central.drawings drop constraint if exists drawings_detail_check;
+alter table ervin_central.drawings add constraint drawings_detail_check check (detail in ('easy', 'medium', 'hard', 'expert', 'simple', 'detailed'));
+alter table ervin_central.drawings drop constraint if exists drawings_shape_check;
+alter table ervin_central.drawings add constraint drawings_shape_check check (shape in ('tall', 'wide', 'card', 'cover', 'strip', 'banner', 'comic'));
 create table if not exists ervin_central.print_jobs (
   id         text primary key,
   title      text not null,
@@ -79,10 +90,14 @@ end $$;
 -- ---- Drawings (phones) ----
 drop function if exists ervin_central.ec_draw(text, text, text, text, text); -- before shape
 drop function if exists ervin_central.ec_draw(text, text, text, text, text, text); -- before who
-create or replace function ervin_central.ec_draw(p_key text, p_id text, p_idea text, p_style text default 'page', p_detail text default 'simple', p_shape text default 'tall', p_who text default null) returns jsonb
+drop function if exists ervin_central.ec_draw(text, text, text, text, text, text, text); -- before words and changes
+create or replace function ervin_central.ec_draw(p_key text, p_id text, p_idea text, p_style text default 'page', p_detail text default 'simple', p_shape text default 'tall', p_who text default null,
+  p_words text default null, p_from text default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   pc   ervin_central.printers;
+  was  ervin_central.drawings;
+  txt  boolean := coalesce(p_style, '') in ('words', 'story', 'fortunes');
   idea text := left(btrim(regexp_replace(coalesce(p_idea, ''), '\s+', ' ', 'g')), 300);
 begin
   perform ervin_central.require_key(p_key);
@@ -93,12 +108,20 @@ begin
   if not pc.can_draw then return jsonb_build_object('ok', false, 'error', 'draw-paused'); end if;
   perform pg_advisory_xact_lock(hashtext('ervin_central.ec_draw'));   -- two taps can't both slip under the limit
   if exists (select 1 from ervin_central.drawings where id = p_id) then return jsonb_build_object('ok', true); end if;
-  -- A drawing that failed didn't give anyone a picture, so it doesn't count.
-  if (select count(*) from ervin_central.drawings d where d.created_at >= ervin_central.today_start() and d.status <> 'failed')
-     >= ervin_central.print_setting('draws_per_day')::int then
+  if p_from is not null then   -- a change keeps the kind, level and shape of the picture it changes
+    select * into was from ervin_central.drawings where id = p_from and status = 'ready' and image is not null;
+    if was.id is null then return jsonb_build_object('ok', false, 'error', 'gone'); end if;
+  end if;
+  -- A drawing that failed didn't give anyone a picture, so it doesn't count. Word lists and stories cost next
+  -- to nothing, so they have their own, bigger limit.
+  if (select count(*) from ervin_central.drawings d where d.created_at >= ervin_central.today_start() and d.status <> 'failed'
+        and (d.style in ('words', 'story', 'fortunes')) = txt)
+     >= (case when txt then 60 else ervin_central.print_setting('draws_per_day')::int end) then
     return jsonb_build_object('ok', false, 'error', 'draw-limit');
   end if;
-  insert into ervin_central.drawings (id, idea, style, detail, shape, who) values (p_id, idea, p_style, p_detail, p_shape, left(nullif(p_who, ''), 20));
+  insert into ervin_central.drawings (id, idea, style, detail, shape, who, words, from_id)
+  values (p_id, idea, coalesce(was.style, p_style), coalesce(was.detail, p_detail), coalesce(was.shape, p_shape), left(nullif(p_who, ''), 20),
+    case when was.id is null then left(nullif(btrim(regexp_replace(coalesce(p_words, ''), '\s+', ' ', 'g')), ''), 60) else was.words end, was.id);
   update ervin_central.drawings set image = null where image is not null and created_at < now() - interval '30 days';
   return jsonb_build_object('ok', true);
 end $$;
@@ -109,7 +132,7 @@ begin
   perform ervin_central.require_key(p_key);
   return (select jsonb_build_object(
       'status', case when d.status = 'drawing' and d.created_at < now() - interval '6 minutes' then 'failed' else d.status end,
-      'note', d.note, 'image', replace(encode(d.image, 'base64'), E'\n', ''))
+      'note', d.note, 'image', replace(encode(d.image, 'base64'), E'\n', ''), 'answer', d.answer)
     from ervin_central.drawings d where d.id = p_id);
 end $$;
 
@@ -151,7 +174,7 @@ begin
   return jsonb_build_object(
     'jobs', (select coalesce(jsonb_agg(jsonb_build_object('title', j.title, 'status', j.status, 'who', j.who, 'at', j.created_at)), '[]')
       from (select * from ervin_central.print_jobs order by created_at desc limit 60) j),
-    'drawings', (select coalesce(jsonb_agg(jsonb_build_object('idea', d.idea, 'status', d.status, 'who', d.who, 'at', d.created_at)), '[]')
+    'drawings', (select coalesce(jsonb_agg(jsonb_build_object('idea', case when d.from_id is null then d.idea else 'Change: ' || d.idea end, 'status', d.status, 'who', d.who, 'at', d.created_at)), '[]')
       from (select * from ervin_central.drawings order by created_at desc limit 60) d));
 end $$;
 
@@ -198,6 +221,7 @@ create or replace function ervin_central.ec_printer_next(p_printer text, p_can_d
 language plpgsql security definer set search_path = '' as $$
 declare
   d ervin_central.drawings;
+  was ervin_central.drawings;   -- the picture being changed
   j ervin_central.print_jobs;
 begin
   perform ervin_central.require_printer(p_printer);
@@ -212,6 +236,7 @@ begin
      where id = (select id from ervin_central.drawings where status = 'drawing' and started_at is null and created_at > now() - interval '3 minutes'
                  order by created_at limit 1 for update skip locked)
      returning * into d;
+    if d.from_id is not null then select * into was from ervin_central.drawings where id = d.from_id; end if;
   end if;
   if p_can_print and p_want_page then
     update ervin_central.print_jobs set status = 'printing', started_at = now()
@@ -219,7 +244,8 @@ begin
      returning * into j;
   end if;
   return jsonb_build_object(
-    'draw', case when d.id is not null then jsonb_build_object('id', d.id, 'idea', d.idea, 'style', d.style, 'detail', d.detail, 'shape', d.shape) end,
+    'draw', case when d.id is not null then jsonb_build_object('id', d.id, 'idea', d.idea, 'style', d.style, 'detail', d.detail, 'shape', d.shape,
+      'words', coalesce(d.words, ''), 'was', coalesce(was.idea, ''), 'image', coalesce(replace(encode(was.image, 'base64'), E'\n', ''), '')) end,
     'page', case when j.id is not null then jsonb_build_object('id', j.id, 'title', j.title, 'png', replace(encode(j.png, 'base64'), E'\n', '')) end);
 end $$;
 
@@ -232,16 +258,18 @@ begin
 end $$;
 
 -- Only a drawing this PC took and that is still being drawn can be filled in.
-create or replace function ervin_central.ec_printer_drawn(p_printer text, p_id text, p_status text, p_image text default null, p_prompt text default null, p_note text default null) returns void
+drop function if exists ervin_central.ec_printer_drawn(text, text, text, text, text, text); -- before answers
+create or replace function ervin_central.ec_printer_drawn(p_printer text, p_id text, p_status text, p_image text default null, p_prompt text default null, p_note text default null, p_answer jsonb default null) returns void
 language plpgsql security definer set search_path = '' as $$
 declare img bytea := decode(p_image, 'base64');
 begin
   perform ervin_central.require_printer(p_printer);
   if p_status not in ('ready', 'no', 'failed') or length(coalesce(p_image, '')) > 12000000
-     or (p_status = 'ready' and (img is null or substring(img from 1 for 8) <> '\x89504e470d0a1a0a'::bytea)) then
+     or length(coalesce(p_answer::text, '')) > 8000
+     or (p_status = 'ready' and p_answer is null and (img is null or substring(img from 1 for 8) <> '\x89504e470d0a1a0a'::bytea)) then
     raise exception 'bad drawing';
   end if;
-  update ervin_central.drawings set status = p_status, image = img, prompt = left(p_prompt, 2000), note = left(p_note, 200)
+  update ervin_central.drawings set status = p_status, image = img, prompt = left(p_prompt, 2000), note = left(p_note, 200), answer = p_answer
    where id = p_id and status = 'drawing' and started_at is not null;
 end $$;
 
@@ -253,9 +281,10 @@ begin
   return jsonb_build_object(
     'limits', jsonb_build_object('draws', ervin_central.print_setting('draws_per_day')::int, 'prints', ervin_central.print_setting('prints_per_day')::int),
     'today', jsonb_build_object(
-      'draws', (select count(*) from ervin_central.drawings d where d.created_at >= ervin_central.today_start() and d.status <> 'failed'),
+      'draws', (select count(*) from ervin_central.drawings d where d.created_at >= ervin_central.today_start() and d.status <> 'failed'
+        and d.style not in ('words', 'story', 'fortunes')),
       'prints', (select count(*) from ervin_central.print_jobs j where j.created_at >= ervin_central.today_start() and j.status <> 'failed')),
-    'drawings', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'idea', d.idea, 'style', d.style, 'status', d.status, 'note', d.note,
+    'drawings', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'idea', case when d.from_id is null then d.idea else 'Change: ' || d.idea end, 'style', d.style, 'status', d.status, 'note', d.note,
         'hasImage', d.image is not null, 'who', d.who, 'at', d.created_at) order by d.created_at desc), '[]')
       from (select * from ervin_central.drawings order by created_at desc limit 40) d),
     'jobs', (select coalesce(jsonb_agg(jsonb_build_object('id', j.id, 'title', j.title, 'status', j.status, 'error', j.error, 'who', j.who, 'at', j.created_at) order by j.created_at desc), '[]')
@@ -317,10 +346,10 @@ do $$ declare f text; begin
   foreach f in array array['print_setting(text)', 'today_start()', 'require_printer(text)'] loop
     execute format('revoke execute on function ervin_central.%s from public, anon, authenticated', f);
   end loop;
-  foreach f in array array['ec_draw(text, text, text, text, text, text, text)', 'ec_drawing(text, text)',
+  foreach f in array array['ec_draw(text, text, text, text, text, text, text, text, text)', 'ec_drawing(text, text)',
     'ec_print_add(text, text, text, text, text)', 'ec_print_queue(text)', 'ec_print_history(text)', 'ec_printer_enroll(text, text, text)',
     'ec_printer_next(text, boolean, boolean, boolean, boolean, text)', 'ec_printer_done(text, text, boolean, text)',
-    'ec_printer_drawn(text, text, text, text, text, text)', 'ec_printer_admin(text)', 'ec_printer_image(text, text)',
+    'ec_printer_drawn(text, text, text, text, text, text, jsonb)', 'ec_printer_admin(text)', 'ec_printer_image(text, text)',
     'ec_printer_limits(text, int, int)', 'ec_printer_cancel(text, text)', 'ec_printer_leave(text)',
     'ec_printer_off(text)', 'ec_print_log(text)'] loop
     execute format('revoke execute on function ervin_central.%s from public', f);

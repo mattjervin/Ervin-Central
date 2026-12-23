@@ -96,7 +96,7 @@ const PAGES = {
         <p class="muted">What ChatGPT is told along with each idea. A change counts from the next drawing. What isn’t right for kids is built in and can’t be changed here.</p>
         <form class="words" data-form="prompts">
           ${words('promptPage', 'Every coloring page')}
-          <div class="grid">${words('promptSimple', 'Added for “simple”')}${words('promptDetailed', 'Added for “detailed”')}</div>
+          <div class="grid">${words('promptSimple', 'Added for Easy')}${words('promptMedium', 'Added for Medium')}${words('promptDetailed', 'Added for Hard')}${words('promptExpert', 'Added for Expert')}</div>
           ${words('promptColor', 'Full-color pictures')}
           ${words('promptDots', 'Dot pictures')}
           ${words('ideaNotes', 'Extra notes for rewording ideas', 'Optional. Example: animals should always look friendly.')}

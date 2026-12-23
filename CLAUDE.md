@@ -43,8 +43,9 @@ Today, Tonight, Coming Up (5, after today; its View button opens the calendar), 
 forecast are fold-down buttons (foldCard in coins.js).
 
 Print Station (`#/print`, `js/views/print.js`): "Color anything" AI drawings (`#/print/draw`: coloring page, full
-color or dot picture), sheets with a spot for a described picture (card front, mini book cover, story paper —
-`picture` in `js/sheets.js`, same drawing helper) and
+color or dot picture; `#/print/draw/poster` is the same tool set up for a poster), sheets with a part the girls can ask for
+(`picture` in `js/sheets.js`: a drawing for the card front, mini book cover, story paper, bookmarks or whole comic page, or
+words for the word search, silly story and fortune teller) and
 ready-made sheets drawn in code (`js/sheets.js` — add one to `SHEETS`; pure functions, seeded so the screen
 and the paper match). `js/printing.js` turns any page into a letter PNG on the phone (¼" margins; the printer
 is color: ready-made sheets use color to spare black toner, each has a "Just black" choice, coloring pages stay pure
@@ -53,7 +54,10 @@ The PC runs Print Center (`print-center/`, Go, standard library only, built on t
 read its README; settings and wording change from here with `node scripts/printer.mjs set …`, new versions go
 out with `node scripts/print-center-release.mjs` and install themselves — never ask Matt to reinstall): it prints, has ChatGPT check each idea and draw it (one OpenAI key, kept encrypted on that
 PC, never in Supabase), and is Matt's admin window, with nothing facing the kids. Names listed there are
-swapped for "a kid" before an idea goes out. Server side: `supabase/print_station.sql`; the PC is set up
+swapped for "a kid" before an idea goes out. Levels are Easy / Medium / Hard / Expert everywhere (`LEVELS`; Matt, 2026-12-23).
+Words for a picture go into the art itself (`p_words`), never on top of it; a listed name in them is turned down. "Change it"
+redraws a finished picture (`p_from`), and the one before stays one tap away. "Color anything" is a wide tile that looks like the
+others, inside Draw & color (the girls took the old purple banner for decoration). Server side: `supabase/print_station.sql`; the PC is set up
 with a parent code and its key (`printers`) opens only Print Station's tables. Nobody is asked who they are on Print Station,
 but each page and drawing quietly keeps whose device sent it (`who` = `me()`, from the person's link; Matt, 2026-12-22,
 replacing his no-names rule of 12-21) for Parent management → Who printed what; it never goes to ChatGPT. Status, limits and go-live steps: `docs/coloring-pages.md`.

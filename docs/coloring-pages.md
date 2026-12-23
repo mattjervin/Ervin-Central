@@ -15,6 +15,13 @@ so drawings need the PC awake; the image model is `gpt-image-2.6-flare`.
 only. Margins are ¼". "Color anything" makes coloring pages, full-color pictures and dot pictures; the card front,
 mini book cover and story paper can use a described picture too. Notes below about black-only printing are the original plan.
 
+**Since v42 (2026-12-23):** four levels everywhere (Easy, Medium, Hard, Expert; `LEVELS` in `js/sheets.js`), with a prompt
+for each on coloring pages. Words can be lettered into a picture (`p_words`): card fronts, book covers, bookmarks, comics,
+posters. A finished picture can be changed ("Change it" → `ec_draw` with `p_from` → OpenAI's image edits) or redone with a
+new idea, with "Go back". The girls can also ask for a whole comic page, bookmarks, and the words for a word search, silly story or
+fortune teller (styles `words`, `story`, `fortunes`: answers in words from the check model, up to 60 a day, not counted
+as drawings). A change counts as a drawing.
+
 No names (Matt, 2026-12-21): Print Station never asks for or stores who drew or printed something. Any
 `kid` column or per-girl limit in the old plan below is out.
 

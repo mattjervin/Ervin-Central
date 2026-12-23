@@ -89,7 +89,8 @@ func fakeOpenAI(t *testing.T, check, picture http.HandlerFunc) *strings.Builder 
 		switch r.URL.Path {
 		case "/responses":
 			check(w, r)
-		case "/images/generations":
+		case "/images/generations", "/images/edits":
+			seen.WriteString(r.URL.Path)
 			picture(w, r)
 		}
 	}))
@@ -137,6 +138,45 @@ func TestDrawing(t *testing.T) {
 	e.store.Update(func(c *Config) { c.MonthlyCap = 0.04 })
 	if e.drawProblem(e.store.Get()) == "" {
 		t.Error("kept drawing past the limit")
+	}
+}
+
+func TestWordsChangesAndAnswers(t *testing.T) {
+	cfg := Config{Shared: defaults()}
+	card := drawingPrompt("A cat.", Ask{Style: "page", Detail: "expert", Shape: "card", Words: `Happy "Birthday"`}, cfg)
+	for _, want := range []string{`"Happy 'Birthday'"`, "hollow", "greeting card", promptExpert} {
+		if !strings.Contains(card, want) {
+			t.Errorf("missing %q in %s", want, card)
+		}
+	}
+	for d, want := range map[string]string{"simple": promptSimple, "easy": promptSimple, "medium": promptMedium, "detailed": promptDetailed, "hard": promptDetailed} {
+		if got := drawingPrompt("A cat.", Ask{Style: "page", Detail: d}, cfg); !strings.Contains(got, want) || !strings.Contains(got, "No words") {
+			t.Errorf("%s: %s", d, got)
+		}
+	}
+	pic := base64.StdEncoding.EncodeToString([]byte("\x89PNG\r\n\x1a\nxx"))
+	seen := fakeOpenAI(t, verdict(`{"ok":true,"scene":"Add a red hat.","words":"","note":""}`),
+		says(200, `{"data":[{"b64_json":"`+pic+`"}],"usage":{"input_tokens":1200,"output_tokens":1500,"input_tokens_details":{"image_tokens":1000,"text_tokens":200}}}`))
+	e := testEngine(t)
+	d, err := e.Draw(context.Background(), Ask{Idea: "give Robin a hat", Style: "color", Detail: "easy", Was: "Robin on a horse", Image: "AAAA"})
+	if err != nil || !strings.HasPrefix(d.Prompt, "Change this picture: Add a red hat.") || strings.Contains(d.Prompt, "No words") {
+		t.Fatal(err, d.Prompt)
+	}
+	if s := seen.String(); !strings.Contains(s, "/images/edits") || !strings.Contains(s, "data:image/png;base64,AAAA") || strings.Contains(s, "Robin") {
+		t.Error("wrong change request:", s)
+	}
+	never := func(w http.ResponseWriter, _ *http.Request) { t.Error("paid for a picture it shouldn't have") }
+	seen = fakeOpenAI(t, func(http.ResponseWriter, *http.Request) { t.Error("a name in the words went out") }, never)
+	if d, err := e.Draw(context.Background(), Ask{Idea: "a cake", Words: "Happy Birthday Robin", Style: "color"}); err != nil || !d.No {
+		t.Error(d, err)
+	}
+	fakeOpenAI(t, verdict(`{"ok":true,"note":"","title":"Cats","body":"","items":["PURR","WHISKERS"]}`), never)
+	if d, err := e.Draw(context.Background(), Ask{Idea: "cats", Style: "words"}); err != nil || d.Answer == nil || d.Answer.Title != "Cats" || len(d.Answer.Items) != 2 {
+		t.Error(d, err)
+	}
+	fakeOpenAI(t, verdict(`{"ok":false,"note":"","title":"","body":"","items":[]}`), never)
+	if d, err := e.Draw(context.Background(), Ask{Idea: "x", Style: "story"}); err != nil || !d.No || d.Note == "" {
+		t.Error(d, err)
 	}
 }
 

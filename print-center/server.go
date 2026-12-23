@@ -199,7 +199,7 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		}
 		// Finish even if the window closes: it's paid for either way.
 		var d Drawing
-		if d, err = s.e.Draw(context.WithoutCancel(ctx), Ask{Idea: in.Idea, Style: "page", Detail: "simple"}); err == nil {
+		if d, err = s.e.Draw(context.WithoutCancel(ctx), Ask{Idea: in.Idea, Style: "page", Detail: "easy"}); err == nil {
 			s.e.mu.Lock()
 			s.e.lastTest = d.PNG
 			s.e.mu.Unlock()
@@ -258,7 +258,7 @@ func friendly(err error) string {
 }
 
 func prompts(c Shared) map[string]string {
-	return map[string]string{"promptPage": c.PromptPage, "promptSimple": c.PromptSimple, "promptDetailed": c.PromptDetailed, "promptColor": c.PromptColor, "promptDots": c.PromptDots, "ideaNotes": c.IdeaNotes}
+	return map[string]string{"promptPage": c.PromptPage, "promptSimple": c.PromptSimple, "promptMedium": c.PromptMedium, "promptDetailed": c.PromptDetailed, "promptExpert": c.PromptExpert, "promptColor": c.PromptColor, "promptDots": c.PromptDots, "ideaNotes": c.IdeaNotes}
 }
 
 func cut(s string, n int) string {
