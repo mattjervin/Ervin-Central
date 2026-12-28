@@ -54,7 +54,8 @@ The data itself lives in a **private repo** (`mattjervin/ervin-central-private`,
 
 All content is hand-edited JSON in `private/data/` (the private repo) — no code changes needed. After
 an edit: `node scripts/publish.mjs` (sends it to Supabase; apps pick it up when next opened), then
-commit and push the private repo.
+commit and push the private repo. Away from the Mac, pushing is enough: a workflow in the private repo runs
+the tests and publishes.
 
 - **`family.json`** — kids (name, emoji, color, school), `birthdays` (the girls are pinned to Countdowns; everyone else competes for the other slots), location for weather plus `location.sun` (average Des Moines sunrise/sunset per month, which drives the Home sky), kiosk settings.
 - **`calendar.json`** — `holidays` as yearly rules (`"12-25"`, `"4th-thu-11"`, `"last-mon-05"`, `"easter"`, `"election"`; lunar ones list `dates`) so they never run out — `countdown: true` = eligible for Countdowns; `sleep` (the Dad's/Mom's night pattern + `overrides` for swaps and holidays), `recurring` weekly items (with `except` dates; `schoolDays: true` skips breaks), one-off `events` (`kind: "game"`, `tentative`). `who` is a list of kid ids; empty means the whole family.
@@ -241,7 +242,8 @@ js/views/*.js         One module per page: render() → HTML, mount() → events
 data/site.json        Where Supabase is (public)
 data/wear.json        What-to-wear rules (public)
 private/              The private repo: data/*.json (family data) + CLAUDE.md (family notes) — ignored here
-scripts/publish.mjs   private/data → Supabase (admin token from the keychain)
+scripts/publish.mjs   private/data → Supabase (admin token from the keychain, or the private repo's workflow secret)
+scripts/cloud-setup.sh        Gets a cloud session ready: private repo at private/, then the tests
 scripts/devices.mjs   List / revoke family devices
 scripts/fetch-menus.mjs       Menu cache (run weekly by the sync task)
 scripts/kids-calendar.mjs     Kids calendar → change report for the weekly sync

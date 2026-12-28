@@ -10,11 +10,23 @@ Matt's Catan companion (`~/Projects/catan/index.html`) recast in green — NOT E
 direction). Layout ideas come from DAKboard family boards. Matt likes live motion and the sticky top
 nav. The site is used on phones ~95% of the time — check every layout at phone width first.
 
+## Working from the cloud (Matt's phone)
+A cloud session starts with no `private/`, so the import above comes up empty. Before anything else run
+`sh scripts/cloud-setup.sh` (the session needs both repos picked: Ervin-Central and ervin-central-private),
+then read `private/CLAUDE.md`. It puts a real checkout at `private/`; edit and push the family's data there,
+not in the session's other copy beside this one.
+- Data goes live by pushing `main` of the private repo: its workflow (`.github/workflows/publish.yml` there)
+  runs all the tests and then `publish.mjs`. Check that the run went green before saying it's live.
+- There is no keychain, so these still run only on Matt's Mac (he can start them from his phone with Remote
+  Control): `publish.mjs` by hand, `devices.mjs`, `printer.mjs`, `print-center-release.mjs`,
+  `fetch-menus.mjs` and the Kids-calendar sync. Never ask for the admin token or put it in a cloud environment.
+- Database work goes through the Supabase connector. To show Matt a page on his phone, publish the beta copy.
+
 ## Public vs private (the lock, Matt, 2026-10-11)
 - Only the code, `data/site.json` (where Supabase is) and `data/wear.json` are public. The family's
   data — `family`, `calendar`, `chores`, `school`, `menus` — lives in the private repo
   (`private/data/*.json`) and is published to Supabase (`ervin_central.config`) with
-  `node scripts/publish.mjs`. The site loads it through rpc `ec_config` (`loadConfig()` in data.js).
+  `node scripts/publish.mjs`, or by itself when `main` of the private repo is pushed. The site loads it through rpc `ec_config` (`loadConfig()` in data.js).
 - Every family device holds its own random key (localStorage `ervin-central:key`, js/cloud.js); the
   database keeps only its hash (`ervin_central.devices`). With a key: everything (`cfg.scope ===
   'family'`). Without one: only Grandparents Central's slice (`public_config()` in the SQL: the girls,
@@ -29,7 +41,8 @@ nav. The site is used on phones ~95% of the time — check every layout at phone
   `…/Ervin-Central/grandparents/` link keeps working with no key.
 - `node scripts/devices.mjs` lists devices (who, how set up, version, last opened);
   `node scripts/devices.mjs revoke <id>` turns one off. The admin scripts read the admin token from
-  the macOS keychain item `ervin-central-admin`; only its hash is in the database. Never print it.
+  the macOS keychain item `ervin-central-admin` (in the private repo's publish workflow: the secret
+  `ERVIN_ADMIN_TOKEN`); only its hash is in the database. Never print it.
 - A device whose key is revoked drops its cached family data on the next open (`keyRejected`).
 
 The front door (`#/home`, `js/views/landing.js`; also the logo) is three big buttons that match the phone's
